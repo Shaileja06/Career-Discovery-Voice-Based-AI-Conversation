@@ -1,0 +1,5118 @@
+
+================================================================================
+FILE: gitingest.py
+================================================================================
+
+import os
+
+# ----------------------------
+# CONFIGURATION
+# ----------------------------
+PROJECT_PATH = "."  # <-- change this
+OUTPUT_FILE = "merged_project.txt"
+
+# Only include these extensions
+ALLOWED_EXTENSIONS = {".py", ".jsx", ".js", ".html", ".css"}
+
+# Ignore these folders
+IGNORE_FOLDERS = {
+    "node_modules",
+    "__pycache__",
+    ".git",
+    "venv",
+    "env",
+    "dist",
+    "build"
+}
+
+
+# ----------------------------
+# Merge Logic
+# ----------------------------
+def should_ignore(path):
+    for folder in IGNORE_FOLDERS:
+        if folder in path.split(os.sep):
+            return True
+    return False
+
+
+def merge_project(project_path, output_file):
+    with open(output_file, "w", encoding="utf-8") as outfile:
+
+        for root, dirs, files in os.walk(project_path):
+            # Remove ignored directories
+            dirs[:] = [d for d in dirs if d not in IGNORE_FOLDERS]
+
+            for file in files:
+                file_ext = os.path.splitext(file)[1]
+
+                if file_ext in ALLOWED_EXTENSIONS:
+                    full_path = os.path.join(root, file)
+
+                    if should_ignore(full_path):
+                        continue
+
+                    relative_path = os.path.relpath(full_path, project_path)
+
+                    outfile.write("\n")
+                    outfile.write("=" * 80 + "\n")
+                    outfile.write(f"FILE: {relative_path}\n")
+                    outfile.write("=" * 80 + "\n\n")
+
+                    try:
+                        with open(full_path, "r", encoding="utf-8") as infile:
+                            content = infile.read()
+                            outfile.write(content)
+                            outfile.write("\n\n")
+                    except Exception as e:
+                        outfile.write(f"[Could not read file: {e}]\n\n")
+
+    print(f"\n✅ Merged project saved to: {output_file}")
+
+
+# ----------------------------
+# RUN
+# ----------------------------
+if __name__ == "__main__":
+    merge_project(PROJECT_PATH, OUTPUT_FILE)
+
+
+
+================================================================================
+FILE: public\index.html
+================================================================================
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="icon" href="%PUBLIC_URL%/favicon.ico" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#000000" />
+    <meta
+      name="description"
+      content="Web site created using create-react-app"
+    />
+    <link rel="apple-touch-icon" href="%PUBLIC_URL%/logo192.png" />
+    <!--
+      manifest.json provides metadata used when your web app is installed on a
+      user's mobile device or desktop. See https://developers.google.com/web/fundamentals/web-app-manifest/
+    -->
+    <link rel="manifest" href="%PUBLIC_URL%/manifest.json" />
+    <!--
+      Notice the use of %PUBLIC_URL% in the tags above.
+      It will be replaced with the URL of the `public` folder during the build.
+      Only files inside the `public` folder can be referenced from the HTML.
+
+      Unlike "/favicon.ico" or "favicon.ico", "%PUBLIC_URL%/favicon.ico" will
+      work correctly both with client-side routing and a non-root public URL.
+      Learn how to configure a non-root public URL by running `npm run build`.
+    -->
+    <title>React App</title>
+  </head>
+  <body>
+    <noscript>You need to enable JavaScript to run this app.</noscript>
+    <div id="root"></div>
+    <!--
+      This HTML file is a template.
+      If you open it directly in the browser, you will see an empty page.
+
+      You can add webfonts, meta tags, or analytics to this file.
+      The build step will place the bundled scripts into the <body> tag.
+
+      To begin the development, run `npm start` or `yarn start`.
+      To create a production bundle, use `npm run build` or `yarn build`.
+    -->
+  </body>
+</html>
+
+
+
+================================================================================
+FILE: src\App.css
+================================================================================
+
+@import url('https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Playfair+Display:ital,wght@0,400;0,500;1,300;1,400&display=swap');
+
+/* ═══════════════════════════════════════════
+   DESIGN TOKENS
+   ═══════════════════════════════════════════ */
+:root {
+  --font-sans: 'Sora', -apple-system, sans-serif;
+  --font-display: 'Playfair Display', serif;
+  --font-mono: 'JetBrains Mono', monospace;
+
+  /* Spacing Scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+
+  /* Radii */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+  --radius-2xl: 32px;
+  --radius-full: 9999px;
+
+  /* Transitions */
+  --transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-base: 250ms cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-slow: 400ms cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-spring: 500ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* ─── LIGHT THEME ─── */
+[data-theme="light"], :root {
+  --bg-canvas: #F5F4F0;
+  --bg-surface: #FFFFFF;
+  --bg-elevated: #FAFAF8;
+  --bg-inset: #F0EFE9;
+  --bg-overlay: rgba(245, 244, 240, 0.85);
+
+  --border-subtle: rgba(0, 0, 0, 0.06);
+  --border-default: rgba(0, 0, 0, 0.10);
+  --border-strong: rgba(0, 0, 0, 0.18);
+
+  --text-primary: #1A1916;
+  --text-secondary: #58564F;
+  --text-tertiary: #918F87;
+  --text-disabled: #C4C2BA;
+  --text-inverse: #FFFFFF;
+
+  --accent-hue: 38;
+  --accent: #C4821A;
+  --accent-light: #E8A535;
+  --accent-muted: rgba(196, 130, 26, 0.12);
+  --accent-border: rgba(196, 130, 26, 0.3);
+
+  --user-bubble: #1A1916;
+  --user-bubble-text: #FFFFFF;
+  --bot-bubble: #FFFFFF;
+  --bot-bubble-border: rgba(0, 0, 0, 0.08);
+
+  --green: #2A7A4B;
+  --green-muted: rgba(42, 122, 75, 0.1);
+  --red: #C04040;
+  --red-muted: rgba(192, 64, 64, 0.1);
+  --blue: #2E5FA3;
+  --blue-muted: rgba(46, 95, 163, 0.1);
+  --yellow: #B07D20;
+  --yellow-muted: rgba(176, 125, 32, 0.1);
+
+  --shadow-sm: 0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04);
+  --shadow-md: 0 4px 12px rgba(0,0,0,0.08), 0 2px 4px rgba(0,0,0,0.04);
+  --shadow-lg: 0 12px 40px rgba(0,0,0,0.12), 0 4px 8px rgba(0,0,0,0.06);
+  --shadow-xl: 0 24px 64px rgba(0,0,0,0.16), 0 8px 16px rgba(0,0,0,0.08);
+
+  --sidebar-width: 300px;
+  --header-height: 60px;
+}
+
+/* ─── DARK THEME ─── */
+[data-theme="dark"] {
+  --bg-canvas: #0F0E0C;
+  --bg-surface: #1A1916;
+  --bg-elevated: #222019;
+  --bg-inset: #111009;
+  --bg-overlay: rgba(15, 14, 12, 0.90);
+
+  --border-subtle: rgba(255, 255, 255, 0.04);
+  --border-default: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.15);
+
+  --text-primary: #F2F0E8;
+  --text-secondary: #9E9C94;
+  --text-tertiary: #5E5C55;
+  --text-disabled: #3A3834;
+  --text-inverse: #1A1916;
+
+  --accent: #E8A535;
+  --accent-light: #F5BF60;
+  --accent-muted: rgba(232, 165, 53, 0.12);
+  --accent-border: rgba(232, 165, 53, 0.25);
+
+  --user-bubble: #E8A535;
+  --user-bubble-text: #1A1916;
+  --bot-bubble: #1E1D1A;
+  --bot-bubble-border: rgba(255, 255, 255, 0.07);
+
+  --green: #4ABA78;
+  --green-muted: rgba(74, 186, 120, 0.12);
+  --red: #E06060;
+  --red-muted: rgba(224, 96, 96, 0.1);
+  --blue: #5B8CE0;
+  --blue-muted: rgba(91, 140, 224, 0.1);
+  --yellow: #E8C060;
+  --yellow-muted: rgba(232, 192, 96, 0.1);
+
+  --shadow-sm: 0 1px 3px rgba(0,0,0,0.3), 0 1px 2px rgba(0,0,0,0.2);
+  --shadow-md: 0 4px 12px rgba(0,0,0,0.4), 0 2px 4px rgba(0,0,0,0.2);
+  --shadow-lg: 0 12px 40px rgba(0,0,0,0.5), 0 4px 8px rgba(0,0,0,0.3);
+  --shadow-xl: 0 24px 64px rgba(0,0,0,0.6), 0 8px 16px rgba(0,0,0,0.4);
+}
+
+/* ═══════════════════════════════════════════
+   RESET & BASE
+   ═══════════════════════════════════════════ */
+*, *::before, *::after {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html {
+  font-size: 16px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  font-family: var(--font-sans);
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  height: 100vh;
+  overflow: hidden;
+  transition: background var(--transition-base), color var(--transition-base);
+}
+
+/* ═══════════════════════════════════════════
+   LAYOUT
+   ═══════════════════════════════════════════ */
+.app-container {
+  display: flex;
+  height: 100vh;
+  width: 100vw;
+  overflow: hidden;
+  position: relative;
+}
+
+/* ═══════════════════════════════════════════
+   SIDEBAR
+   ═══════════════════════════════════════════ */
+.side-panel {
+  /* width controlled inline by React for smooth animation */
+  height: 100vh;
+  background: var(--bg-surface);
+  border-right: 1px solid var(--border-default);
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 20;
+}
+
+.side-panel-toggle {
+  position: fixed;
+  top: 16px;
+  left: 16px;
+  z-index: 200;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all var(--transition-base);
+  box-shadow: var(--shadow-sm);
+}
+
+.side-panel-toggle:hover {
+  background: var(--bg-elevated);
+  color: var(--accent);
+  border-color: var(--accent-border);
+  transform: scale(1.08);
+}
+
+.side-panel-header {
+  padding: var(--space-5) var(--space-5) var(--space-4);
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.sidebar-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.sidebar-logo {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  background: var(--accent-muted);
+  border: 1px solid var(--accent-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.sidebar-logo svg {
+  width: 16px;
+  height: 16px;
+  color: var(--accent);
+}
+
+.sidebar-brand-name {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 500;
+  letter-spacing: -0.3px;
+  color: var(--text-primary);
+}
+
+.sidebar-brand-name span {
+  color: var(--accent);
+}
+
+/* Progress */
+.progress-section {
+  margin-top: var(--space-3);
+}
+
+.progress-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: var(--space-2);
+}
+
+.progress-label {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.progress-pct {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  font-family: var(--font-mono);
+}
+
+.progress-track {
+  height: 3px;
+  background: var(--bg-inset);
+  border-radius: var(--radius-full);
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent) 0%, var(--accent-light) 100%);
+  border-radius: var(--radius-full);
+  transition: width 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Sidebar Content */
+.side-panel-content {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--space-4) var(--space-4) var(--space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+}
+
+.side-panel-content::-webkit-scrollbar { width: 4px; }
+.side-panel-content::-webkit-scrollbar-thumb {
+  background: var(--border-default);
+  border-radius: 2px;
+}
+
+/* Sidebar Section */
+.sidebar-section {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.sidebar-section-header {
+  padding: var(--space-3) var(--space-4);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  border-bottom: 1px solid var(--border-subtle);
+  cursor: pointer;
+  transition: background var(--transition-fast);
+}
+
+.sidebar-section-header:hover { background: var(--bg-inset); }
+
+.sidebar-section-icon {
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.sidebar-section-icon svg {
+  width: 11px;
+  height: 11px;
+  color: var(--accent);
+}
+
+.sidebar-section-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+  letter-spacing: 0.2px;
+  flex: 1;
+}
+
+.sidebar-section-badge {
+  font-size: 10px;
+  font-weight: 700;
+  background: var(--accent-muted);
+  color: var(--accent);
+  padding: 2px 7px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--accent-border);
+}
+
+.sidebar-section-chevron {
+  font-size: 10px;
+  color: var(--text-tertiary);
+  transition: transform var(--transition-base);
+}
+
+.sidebar-section-chevron.open { transform: rotate(180deg); }
+
+.sidebar-section-body {
+  padding: var(--space-3) var(--space-4) var(--space-4);
+}
+
+/* Profile Empty */
+.profile-empty {
+  padding: var(--space-6) var(--space-4);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  text-align: center;
+}
+
+.profile-empty-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-xl);
+  background: var(--bg-inset);
+  border: 1px dashed var(--border-strong);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  opacity: 0.4;
+}
+
+.profile-empty-text {
+  font-size: 12px;
+  color: var(--text-tertiary);
+  line-height: 1.5;
+  max-width: 180px;
+}
+
+/* Profile Identity */
+.profile-identity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.profile-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--accent-muted), var(--accent-border));
+  border: 1.5px solid var(--accent-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  flex-shrink: 0;
+}
+
+.profile-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: 1.2;
+}
+
+.profile-meta {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  margin-top: 2px;
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+/* Tag Groups */
+.tag-group {
+  margin-bottom: var(--space-3);
+}
+
+.tag-group:last-child { margin-bottom: 0; }
+
+.tag-group-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  margin-bottom: var(--space-2);
+}
+
+.tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.tag-chip {
+  font-size: 11px;
+  font-weight: 500;
+  padding: 3px 9px;
+  border-radius: var(--radius-full);
+  border: 1px solid transparent;
+  transition: all var(--transition-fast);
+}
+
+.tag-chip.interest {
+  background: var(--blue-muted);
+  color: var(--blue);
+  border-color: rgba(46, 95, 163, 0.15);
+}
+
+.tag-chip.strength {
+  background: var(--green-muted);
+  color: var(--green);
+  border-color: rgba(42, 122, 75, 0.15);
+}
+
+.tag-chip.work {
+  background: var(--accent-muted);
+  color: var(--accent);
+  border-color: var(--accent-border);
+}
+
+.tag-chip.skill {
+  background: var(--yellow-muted);
+  color: var(--yellow);
+  border-color: rgba(176, 125, 32, 0.15);
+}
+
+.tag-chip.default {
+  background: var(--bg-inset);
+  color: var(--text-secondary);
+  border-color: var(--border-subtle);
+}
+
+/* Career Cards in Sidebar */
+.career-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.career-card-mini {
+  padding: var(--space-3);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: all var(--transition-base);
+}
+
+.career-card-mini:hover {
+  border-color: var(--accent-border);
+  transform: translateX(2px);
+}
+
+.career-card-mini-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-2);
+}
+
+.career-rank-badge {
+  font-size: 9px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  background: var(--accent-muted);
+  color: var(--accent);
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+}
+
+.career-name-mini {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+  flex: 1;
+  padding: 0 var(--space-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.career-score-mini {
+  font-size: 11px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  color: var(--green);
+}
+
+.career-score-bar {
+  height: 2px;
+  background: var(--bg-inset);
+  border-radius: var(--radius-full);
+  overflow: hidden;
+}
+
+.career-score-fill {
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: linear-gradient(90deg, var(--green) 0%, #6BDB9E 100%);
+  transition: width 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* ═══════════════════════════════════════════
+   MAIN CHAT AREA
+   ═══════════════════════════════════════════ */
+.chat-container {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  min-width: 0;
+  background: var(--bg-canvas);
+  transition: all var(--transition-slow);
+}
+
+/* ─── HEADER ─── */
+.chat-header {
+  height: var(--header-height);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--space-6);
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+  position: relative;
+  z-index: 10;
+}
+
+.chat-header-left {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.session-info {
+  display: flex;
+  flex-direction: column;
+}
+
+.session-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: 1.2;
+}
+
+.session-subtitle {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: 2px;
+}
+
+.status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-disabled);
+  transition: background var(--transition-base);
+  flex-shrink: 0;
+}
+
+.status-dot.active {
+  background: var(--green);
+  box-shadow: 0 0 0 2px var(--green-muted);
+  animation: status-pulse 2s ease-in-out infinite;
+}
+
+@keyframes status-pulse {
+  0%, 100% { box-shadow: 0 0 0 2px var(--green-muted); }
+  50% { box-shadow: 0 0 0 5px transparent; }
+}
+
+.voice-badge {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  background: var(--accent-muted);
+  color: var(--accent);
+  border: 1px solid var(--accent-border);
+  letter-spacing: 0.3px;
+  animation: fadeSlideIn 0.3s ease;
+}
+
+@keyframes fadeSlideIn {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.chat-header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Header Buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  font-family: var(--font-sans);
+  font-weight: 500;
+  cursor: pointer;
+  border: none;
+  transition: all var(--transition-base);
+  white-space: nowrap;
+}
+
+.btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--text-secondary);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  border: 1px solid var(--border-default);
+}
+
+.btn-ghost:hover:not(:disabled) {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.btn-accent {
+  background: var(--accent);
+  color: var(--text-inverse);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-md);
+  font-size: 13px;
+}
+
+[data-theme="dark"] .btn-accent {
+  color: #1A1916;
+}
+
+.btn-accent:hover:not(:disabled) {
+  filter: brightness(1.1);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(196, 130, 26, 0.3);
+}
+
+.btn-icon {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  border: 1px solid var(--border-subtle);
+  font-size: 14px;
+}
+
+.btn-icon:hover:not(:disabled) {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  border-color: var(--border-default);
+}
+
+/* Theme toggle */
+.theme-toggle {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-md);
+  background: transparent;
+  border: 1px solid var(--border-default);
+  color: var(--text-secondary);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  transition: all var(--transition-base);
+}
+
+.theme-toggle:hover {
+  background: var(--bg-elevated);
+  color: var(--accent);
+  border-color: var(--accent-border);
+}
+
+/* ─── MESSAGES AREA ─── */
+.chat-messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--space-8) var(--space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  /* smooth scroll handled via JS scrollIntoView for broader browser support */
+}
+
+.chat-messages::-webkit-scrollbar { width: 4px; }
+.chat-messages::-webkit-scrollbar-thumb {
+  background: var(--border-default);
+  border-radius: 2px;
+}
+
+/* Day divider */
+.day-divider {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: var(--space-4) 0;
+}
+
+.day-divider::before,
+.day-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border-subtle);
+}
+
+.day-divider-label {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-tertiary);
+  letter-spacing: 0.5px;
+}
+
+/* Message Bubbles */
+.chat-message {
+  display: flex;
+  gap: var(--space-3);
+  max-width: 680px;
+  animation: messageIn 0.3s cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+@keyframes messageIn {
+  from { opacity: 0; transform: translateY(10px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.chat-message.user {
+  align-self: flex-end;
+  flex-direction: row-reverse;
+  max-width: 560px;
+}
+
+.chat-message.bot {
+  align-self: flex-start;
+}
+
+.message-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.chat-message.bot .message-avatar {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-default);
+  background-image: url('../public/Ivy_static.png');
+  background-size: cover;
+  background-position: center;
+}
+
+.chat-message.user .message-avatar {
+  background: var(--bg-inset);
+  border: 1px solid var(--border-default);
+  color: var(--text-secondary);
+}
+
+.message-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.message-sender {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  padding: 0 2px;
+}
+
+.chat-message.user .message-sender {
+  text-align: right;
+}
+
+.message-bubble {
+  padding: 11px 15px;
+  border-radius: var(--radius-lg);
+  position: relative;
+}
+
+.chat-message.bot .message-bubble {
+  background: var(--bot-bubble);
+  border: 1px solid var(--bot-bubble-border);
+  border-bottom-left-radius: var(--radius-sm);
+  box-shadow: var(--shadow-sm);
+}
+
+.chat-message.user .message-bubble {
+  background: var(--user-bubble);
+  color: var(--user-bubble-text);
+  border-bottom-right-radius: var(--radius-sm);
+}
+
+.message-text {
+  font-size: 14px;
+  line-height: 1.65;
+  color: inherit;
+}
+
+.chat-message.user .message-text {
+  color: var(--user-bubble-text);
+}
+
+.message-time {
+  font-size: 10px;
+  color: var(--text-tertiary);
+  font-family: var(--font-mono);
+  padding: 0 2px;
+}
+
+.chat-message.user .message-time { text-align: right; }
+
+/* Typing Indicator */
+.typing-bubble {
+  padding: 12px 16px;
+  background: var(--bot-bubble);
+  border: 1px solid var(--bot-bubble-border);
+  border-radius: var(--radius-lg);
+  border-bottom-left-radius: var(--radius-sm);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  box-shadow: var(--shadow-sm);
+}
+
+.typing-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-tertiary);
+  animation: typingBounce 1.4s ease-in-out infinite;
+}
+
+.typing-dot:nth-child(2) { animation-delay: 0.2s; }
+.typing-dot:nth-child(3) { animation-delay: 0.4s; }
+
+@keyframes typingBounce {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
+  30% { transform: translateY(-5px); opacity: 1; }
+}
+
+/* Markdown inside messages */
+.message-text.markdown-body p { margin-bottom: 6px; }
+.message-text.markdown-body p:last-child { margin-bottom: 0; }
+.message-text.markdown-body strong { font-weight: 600; }
+.message-text.markdown-body ul,
+.message-text.markdown-body ol {
+  padding-left: 18px;
+  margin: 6px 0;
+}
+.message-text.markdown-body li { margin-bottom: 3px; }
+.message-text.markdown-body code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  background: var(--bg-inset);
+  padding: 1px 5px;
+  border-radius: 4px;
+  color: var(--accent);
+}
+
+/* ─── LIVE TRANSCRIPT ─── */
+.live-transcript {
+  margin: 0 var(--space-6);
+  padding: var(--space-3) var(--space-4);
+  background: var(--accent-muted);
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-md);
+  animation: fadeSlideIn 0.2s ease;
+}
+
+.live-transcript-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.live-transcript-icon {
+  width: 16px;
+  height: 16px;
+  color: var(--accent);
+  margin-top: 1px;
+  flex-shrink: 0;
+}
+
+.live-transcript-text {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-primary);
+}
+
+.live-transcript-text .interim-text {
+  color: var(--text-tertiary);
+  font-style: italic;
+}
+
+.live-transcript-hint {
+  font-size: 10px;
+  color: var(--accent);
+  margin-top: 4px;
+  font-weight: 500;
+  letter-spacing: 0.3px;
+  padding-left: 20px;
+}
+
+/* ─── VOICE ORB / INPUT AREA ─── */
+.chat-footer {
+  padding: var(--space-4) var(--space-6) var(--space-5);
+  background: var(--bg-surface);
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  flex-shrink: 0;
+}
+
+.voice-orb-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+}
+
+.voice-orb {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  padding: 0;
+  position: relative;
+  transition: transform var(--transition-spring);
+}
+
+.voice-orb:hover { transform: scale(1.06); }
+.voice-orb:active { transform: scale(0.96); }
+
+.voice-orb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 50%;
+}
+
+.voice-orb-ring {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  bottom: -4px;
+  left: -4px;
+  border-radius: 50%;
+  border: 1.5px solid transparent;
+  transition: border-color var(--transition-base);
+  pointer-events: none;
+}
+
+.voice-orb.listening .voice-orb-ring {
+  border-color: var(--accent-border);
+  animation: orbRing 1.5s ease-in-out infinite;
+}
+
+.voice-orb.speaking .voice-orb-ring {
+  border-color: rgba(42, 122, 75, 0.4);
+  animation: orbRing 1s ease-in-out infinite;
+}
+
+@keyframes orbRing {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.12); opacity: 0.5; }
+}
+
+.orb-label {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--text-tertiary);
+  letter-spacing: 0.3px;
+  text-align: center;
+  max-width: 64px;
+}
+
+.voice-divider {
+  width: 1px;
+  height: 36px;
+  background: var(--border-subtle);
+  flex-shrink: 0;
+}
+
+/* Text input area */
+.chat-input-wrapper {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.chat-input-row {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-xl);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  transition: border-color var(--transition-base), box-shadow var(--transition-base);
+}
+
+.chat-input-row:focus-within {
+  border-color: var(--accent-border);
+  box-shadow: 0 0 0 3px var(--accent-muted);
+}
+
+.chat-textarea {
+  flex: 1;
+  border: none;
+  background: transparent;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  color: var(--text-primary);
+  resize: none;
+  outline: none;
+  line-height: 1.5;
+  max-height: 120px;
+  min-height: 24px;
+  padding: var(--space-2) 0;
+  overflow-y: auto;
+}
+
+.chat-textarea::placeholder { color: var(--text-tertiary); }
+
+.chat-textarea::-webkit-scrollbar { width: 3px; }
+.chat-textarea::-webkit-scrollbar-thumb { background: var(--border-default); border-radius: 2px; }
+
+.send-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-md);
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  flex-shrink: 0;
+  transition: all var(--transition-base);
+}
+
+[data-theme="dark"] .send-btn { color: #1A1916; }
+
+.send-btn:hover:not(:disabled) {
+  filter: brightness(1.1);
+  transform: scale(1.05);
+}
+
+.send-btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.mic-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-tertiary);
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  transition: all var(--transition-base);
+  flex-shrink: 0;
+}
+
+.mic-btn.active {
+  color: var(--accent);
+}
+
+.mic-btn:hover:not(:disabled) {
+  color: var(--text-primary);
+  background: var(--bg-inset);
+  border-radius: var(--radius-md);
+}
+
+.listening-indicator {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-2);
+}
+
+.listening-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: listeningPulse 1s ease-in-out infinite;
+}
+
+@keyframes listeningPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.5); }
+}
+
+.listening-text {
+  font-size: 11px;
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.interim-preview {
+  font-size: 12px;
+  color: var(--text-tertiary);
+  font-style: italic;
+  max-width: 200px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.voice-unsupported {
+  font-size: 12px;
+  color: var(--red);
+  text-align: center;
+  padding: var(--space-2);
+}
+
+/* ═══════════════════════════════════════════
+   OVERLAYS — ANALYSIS DASHBOARD
+   ═══════════════════════════════════════════ */
+.overlay-backdrop {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: rgba(0, 0, 0, 0.5);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-5);
+  animation: backdropIn 0.2s ease;
+}
+
+@keyframes backdropIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.overlay-panel {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-2xl);
+  width: 100%;
+  max-width: 820px;
+  max-height: 88vh;
+  overflow-y: auto;
+  position: relative;
+  box-shadow: var(--shadow-xl);
+  animation: panelIn 0.3s cubic-bezier(0.34, 1.2, 0.64, 1);
+}
+
+@keyframes panelIn {
+  from { opacity: 0; transform: scale(0.96) translateY(10px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.overlay-panel::-webkit-scrollbar { width: 5px; }
+.overlay-panel::-webkit-scrollbar-thumb {
+  background: var(--border-default);
+  border-radius: 3px;
+}
+
+.overlay-header {
+  padding: var(--space-6) var(--space-8) var(--space-5);
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  position: -webkit-sticky;
+  position: sticky;
+  top: 0;
+  background: var(--bg-surface);
+  z-index: 5;
+  border-radius: var(--radius-2xl) var(--radius-2xl) 0 0;
+}
+
+.overlay-title {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 500;
+  color: var(--text-primary);
+  letter-spacing: -0.3px;
+  line-height: 1.2;
+}
+
+.overlay-subtitle {
+  font-size: 13px;
+  color: var(--text-tertiary);
+  margin-top: 3px;
+}
+
+.overlay-close {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-default);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  transition: all var(--transition-base);
+  flex-shrink: 0;
+}
+
+.overlay-close:hover {
+  background: var(--red-muted);
+  border-color: rgba(192, 64, 64, 0.2);
+  color: var(--red);
+}
+
+.overlay-body {
+  padding: var(--space-6) var(--space-8) var(--space-8);
+}
+
+/* Dashboard Grid */
+.dashboard-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-5);
+  margin-bottom: var(--space-5);
+}
+
+@media (max-width: 640px) {
+  .dashboard-grid-2 { grid-template-columns: 1fr; }
+}
+
+.analysis-card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xl);
+  padding: var(--space-5);
+}
+
+.analysis-card-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  margin-bottom: var(--space-4);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.analysis-card-title svg {
+  width: 14px;
+  height: 14px;
+  color: var(--accent);
+}
+
+/* Summary rows */
+.summary-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border-subtle);
+  gap: var(--space-3);
+}
+
+.summary-field:last-child { border-bottom: none; }
+
+.summary-field-label {
+  font-size: 12px;
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+}
+
+.summary-field-value {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  text-align: right;
+}
+
+/* Recommendation Cards */
+.recommendations-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--space-4);
+  margin-top: var(--space-5);
+}
+
+.rec-card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xl);
+  padding: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  transition: all var(--transition-base);
+}
+
+.rec-card:hover {
+  border-color: var(--accent-border);
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+}
+
+.rec-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.rec-card-number {
+  font-size: 10px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  background: var(--bg-inset);
+  color: var(--text-tertiary);
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.rec-card-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+  flex: 1;
+  line-height: 1.3;
+}
+
+.rec-card-score {
+  font-size: 12px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  padding: 3px 8px;
+  border-radius: var(--radius-full);
+  flex-shrink: 0;
+}
+
+.rec-card-score.high {
+  background: var(--green-muted);
+  color: var(--green);
+}
+
+.rec-card-score.medium {
+  background: var(--yellow-muted);
+  color: var(--yellow);
+}
+
+.rec-card-score.low {
+  background: var(--bg-inset);
+  color: var(--text-tertiary);
+}
+
+.rec-signals {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.rec-signals li {
+  font-size: 12px;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  line-height: 1.4;
+}
+
+.rec-signals li::before {
+  content: '';
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex-shrink: 0;
+  margin-top: 5px;
+}
+
+.rec-explore-btn {
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  background: transparent;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  transition: all var(--transition-base);
+}
+
+.rec-explore-btn:hover {
+  background: var(--accent-muted);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+/* Dashboard footer */
+.dashboard-footer {
+  margin-top: var(--space-6);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  justify-content: flex-end;
+}
+
+.download-btn {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-5);
+  background: var(--green);
+  color: #fff;
+  border: none;
+  border-radius: var(--radius-md);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all var(--transition-base);
+}
+
+.download-btn:hover:not(:disabled) {
+  filter: brightness(1.1);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(42, 122, 75, 0.3);
+}
+
+.download-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* ═══════════════════════════════════════════
+   EXPLORE MODAL
+   ═══════════════════════════════════════════ */
+.explore-panel {
+  max-width: 700px;
+}
+
+.explore-role-label {
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 300;
+  color: var(--accent);
+  letter-spacing: -0.3px;
+  font-style: italic;
+}
+
+.explore-section {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xl);
+  padding: var(--space-5);
+  margin-bottom: var(--space-4);
+}
+
+.explore-section-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  margin-bottom: var(--space-4);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.markdown-content {
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--text-secondary);
+}
+
+.markdown-content strong { color: var(--text-primary); font-weight: 600; }
+.markdown-content ul { padding-left: 18px; margin: 6px 0; }
+.markdown-content li { margin-bottom: 4px; }
+.markdown-content p { margin-bottom: 8px; }
+.markdown-content p:last-child { margin-bottom: 0; }
+
+/* Resources */
+.resources-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: var(--space-3);
+}
+
+.resource-item {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
+  transition: all var(--transition-base);
+}
+
+.resource-item:hover {
+  border-color: var(--accent-border);
+  transform: translateY(-2px);
+}
+
+.resource-link {
+  text-decoration: none;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  gap: var(--space-2);
+}
+
+.resource-link-icon {
+  color: var(--text-tertiary);
+  font-size: 10px;
+  flex-shrink: 0;
+}
+
+/* ═══════════════════════════════════════════
+   SOP MODAL
+   ═══════════════════════════════════════════ */
+.sop-panel {
+  max-width: 640px;
+}
+
+.sop-content-box {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: var(--space-5);
+  max-height: 48vh;
+  overflow-y: auto;
+  margin-bottom: var(--space-4);
+}
+
+.sop-content-box::-webkit-scrollbar { width: 4px; }
+.sop-content-box::-webkit-scrollbar-thumb {
+  background: var(--border-default);
+  border-radius: 2px;
+}
+
+.sop-text {
+  font-size: 14px;
+  line-height: 1.85;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  font-family: var(--font-sans);
+}
+
+.copy-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--accent-muted);
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-md);
+  color: var(--accent);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all var(--transition-base);
+}
+
+.copy-btn:hover {
+  background: var(--accent);
+  color: #fff;
+  border-color: transparent;
+}
+
+[data-theme="dark"] .copy-btn:hover { color: #1A1916; }
+
+/* ═══════════════════════════════════════════
+   CHARTS (RECHARTS OVERRIDES)
+   ═══════════════════════════════════════════ */
+.recharts-default-tooltip {
+  background: var(--bg-surface) !important;
+  border: 1px solid var(--border-default) !important;
+  border-radius: var(--radius-md) !important;
+  box-shadow: var(--shadow-md) !important;
+  font-family: var(--font-sans) !important;
+  font-size: 12px !important;
+  color: var(--text-primary) !important;
+}
+
+/* ═══════════════════════════════════════════
+   RESPONSIVE
+   ═══════════════════════════════════════════ */
+@media (max-width: 900px) {
+  :root { --sidebar-width: 260px; }
+
+  /* On mobile, sidebar slides over content rather than pushing it */
+  .side-panel {
+    position: fixed !important;
+    top: 0;
+    left: 0;
+    z-index: 99;
+    box-shadow: var(--shadow-xl);
+  }
+
+  .side-panel-toggle {
+    left: 14px;
+    top: 14px;
+  }
+
+  .chat-message { max-width: 88%; }
+  .chat-messages { padding: var(--space-5) var(--space-4); }
+  .chat-footer { padding: var(--space-3) var(--space-4) var(--space-4); }
+  .chat-header { padding: 0 var(--space-4); }
+}
+
+@media (max-width: 600px) {
+  .dashboard-grid-2 { grid-template-columns: 1fr; }
+  .recommendations-grid { grid-template-columns: 1fr; }
+  .overlay-body { padding: var(--space-4) var(--space-5) var(--space-6); }
+  .overlay-header { padding: var(--space-5) var(--space-5) var(--space-4); }
+  .voice-divider { display: none; }
+  .voice-orb-container { display: none; }
+}
+
+/* ═══════════════════════════════════════════
+   UTILITIES
+   ═══════════════════════════════════════════ */
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.fade-in { animation: fadeIn 0.3s ease; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
+
+/* Section heading in dashboard */
+.section-heading {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: var(--space-4);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.section-heading::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border-subtle);
+  margin-left: var(--space-2);
+}
+
+/* Chart container */
+.chart-container {
+  width: 100%;
+  height: 200px;
+  margin-top: var(--space-3);
+}
+
+/* Tag row */
+.tags-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: var(--space-2);
+}
+
+/* Detail row */
+.detail-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.detail-row:last-child { border-bottom: none; }
+
+.detail-icon {
+  font-size: 11px;
+  color: var(--accent);
+  width: 16px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.detail-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-tertiary);
+  min-width: 60px;
+}
+
+.detail-value {
+  font-size: 12px;
+  color: var(--text-primary);
+  margin-left: auto;
+  text-align: right;
+}
+
+/* Updating dot animation */
+.updating-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: status-pulse 1s ease-in-out infinite;
+}
+
+/* Empty chart message */
+.empty-chart-msg {
+  text-align: center;
+  color: var(--text-tertiary);
+  font-size: 13px;
+  padding: var(--space-8) var(--space-4);
+}
+
+/* Orb rings (hidden when using GIF) */
+.orb-rings, .ring { display: none; }
+
+/* ── Section inner scroll (each sidebar section scrolls independently) ─────── */
+.section-inner-scroll::-webkit-scrollbar { width: 3px; }
+.section-inner-scroll::-webkit-scrollbar-track { background: transparent; }
+.section-inner-scroll::-webkit-scrollbar-thumb {
+  background: var(--border-default);
+  border-radius: 2px;
+}
+.section-inner-scroll::-webkit-scrollbar-thumb:hover { background: var(--accent-border); }
+
+/* ── Outer sidebar scroll ─────────────────────────────────────────────────── */
+.side-panel-outer-scroll::-webkit-scrollbar { width: 3px; }
+.side-panel-outer-scroll::-webkit-scrollbar-track { background: transparent; }
+.side-panel-outer-scroll::-webkit-scrollbar-thumb {
+  background: var(--border-default);
+  border-radius: 2px;
+}
+
+/* ── Spin animation for loading ───────────────────────────────────────────── */
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+
+================================================================================
+FILE: src\App.js
+================================================================================
+
+import logo from './logo.svg';
+import './App.css';
+import ChatInterface from './components/ChatInterface';
+
+function App() {
+  return (
+    <div className="App">
+      <ChatInterface/>
+    </div>
+  );
+}
+
+export default App;
+
+
+
+================================================================================
+FILE: src\App.test.js
+================================================================================
+
+import { render, screen } from '@testing-library/react';
+import App from './App';
+
+test('renders learn react link', () => {
+  render(<App />);
+  const linkElement = screen.getByText(/learn react/i);
+  expect(linkElement).toBeInTheDocument();
+});
+
+
+
+================================================================================
+FILE: src\index.css
+================================================================================
+
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
+    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+code {
+  font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New',
+    monospace;
+}
+
+
+
+================================================================================
+FILE: src\index.js
+================================================================================
+
+import React from 'react';
+import ReactDOM from 'react-dom/client';
+import './index.css';
+import App from './App';
+import reportWebVitals from './reportWebVitals';
+
+const root = ReactDOM.createRoot(document.getElementById('root'));
+root.render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>
+);
+
+// If you want to start measuring performance in your app, pass a function
+// to log results (for example: reportWebVitals(console.log))
+// or send to an analytics endpoint. Learn more: https://bit.ly/CRA-vitals
+reportWebVitals();
+
+
+
+================================================================================
+FILE: src\reportWebVitals.js
+================================================================================
+
+const reportWebVitals = onPerfEntry => {
+  if (onPerfEntry && onPerfEntry instanceof Function) {
+    import('web-vitals').then(({ getCLS, getFID, getFCP, getLCP, getTTFB }) => {
+      getCLS(onPerfEntry);
+      getFID(onPerfEntry);
+      getFCP(onPerfEntry);
+      getLCP(onPerfEntry);
+      getTTFB(onPerfEntry);
+    });
+  }
+};
+
+export default reportWebVitals;
+
+
+
+================================================================================
+FILE: src\setupTests.js
+================================================================================
+
+// jest-dom adds custom jest matchers for asserting on DOM nodes.
+// allows you to do things like:
+// expect(element).toHaveTextContent(/react/i)
+// learn more: https://github.com/testing-library/jest-dom
+import '@testing-library/jest-dom';
+
+
+
+================================================================================
+FILE: src\components\AnalysisDashboard.jsx
+================================================================================
+
+import React from "react";
+import {
+  BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell,
+  PieChart, Pie
+} from 'recharts';
+
+const COLORS = ['#C4821A', '#2A7A4B', '#2E5FA3', '#B07D20', '#8B5CF6'];
+
+// Icons
+const IconX = () => (
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+    <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+  </svg>
+);
+const IconBrain = () => (
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+    <path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96-.46 2.5 2.5 0 0 1-1.7-4.5 3.5 3.5 0 0 1 1.16-6.54A2.5 2.5 0 0 1 9.5 2Z"/>
+    <path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96-.46 2.5 2.5 0 0 0 1.7-4.5 3.5 3.5 0 0 0-1.16-6.54A2.5 2.5 0 0 0 14.5 2Z"/>
+  </svg>
+);
+const IconTrend = () => (
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+    <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/>
+  </svg>
+);
+const IconUser = () => (
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
+  </svg>
+);
+const IconArrow = () => (
+  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+    <line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/>
+  </svg>
+);
+const IconDownload = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+  </svg>
+);
+
+const CustomTooltip = ({ active, payload, label }) => {
+  if (active && payload && payload.length) {
+    return (
+      <div style={{
+        background: 'var(--bg-surface)',
+        border: '1px solid var(--border-default)',
+        borderRadius: '8px',
+        padding: '8px 12px',
+        fontSize: '12px',
+        boxShadow: 'var(--shadow-md)'
+      }}>
+        <div style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: '2px' }}>
+          {label || payload[0].name}
+        </div>
+        <div style={{ color: 'var(--accent)' }}>
+          {payload[0].value}{typeof payload[0].value === 'number' && payload[0].name !== 'value' ? '%' : ''}
+        </div>
+      </div>
+    );
+  }
+  return null;
+};
+
+const AnalysisDashboard = ({ profile, onClose, onExplore, onDownload, isDownloading }) => {
+  if (!profile) return null;
+
+  const suggestions = profile.career_suggestions || [];
+  const careerData = suggestions
+    .sort((a, b) => (b.match_score || 0) - (a.match_score || 0))
+    .slice(0, 5)
+    .map(rec => ({
+      name: rec.career_path,
+      score: Math.round((rec.match_score || 0) * 100),
+      shortName: rec.career_path.split(' ').slice(0, 2).join(' ')
+    }));
+
+  const traitDistribution = [
+    { name: 'Interests', value: (profile.interests || []).length || 1 },
+    { name: 'Strengths', value: (profile.strengths || []).length || 1 },
+    { name: 'Preferences', value: (profile.work_style_preferences || []).length || 1 },
+    { name: 'Values', value: (profile.values || []).length || 1 },
+  ];
+
+  return (
+    <div className="overlay-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="overlay-panel">
+        <div className="overlay-header">
+          <div>
+            <div className="overlay-title">Career Analysis</div>
+            <div className="overlay-subtitle">
+              Your profile snapshot — {suggestions.length} career matches found
+            </div>
+          </div>
+          <button className="overlay-close" onClick={onClose}>
+            <IconX />
+          </button>
+        </div>
+
+        <div className="overlay-body">
+          {/* Row 1: Charts */}
+          <div className="dashboard-grid-2">
+            {/* Profile DNA Pie */}
+            <div className="analysis-card">
+              <div className="analysis-card-title">
+                <IconBrain /> Profile DNA
+              </div>
+              <div className="chart-container" style={{ height: '180px' }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={traitDistribution}
+                      innerRadius={50}
+                      outerRadius={70}
+                      paddingAngle={4}
+                      dataKey="value"
+                    >
+                      {traitDistribution.map((entry, index) => (
+                        <Cell key={index} fill={COLORS[index % COLORS.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip content={<CustomTooltip />} />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '8px' }}>
+                {traitDistribution.map((entry, index) => (
+                  <div key={index} style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '11px', color: 'var(--text-secondary)' }}>
+                    <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: COLORS[index], flexShrink: 0 }} />
+                    <span>{entry.name}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Candidate Summary */}
+            <div className="analysis-card">
+              <div className="analysis-card-title">
+                <IconUser /> Candidate Summary
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column' }}>
+                <div className="summary-field">
+                  <span className="summary-field-label">Name</span>
+                  <span className="summary-field-value">{profile.name || "—"}</span>
+                </div>
+                <div className="summary-field">
+                  <span className="summary-field-label">Grade</span>
+                  <span className="summary-field-value">{profile.grade || "—"}</span>
+                </div>
+                <div className="summary-field">
+                  <span className="summary-field-label">Top Strengths</span>
+                  <span className="summary-field-value" style={{ fontSize: '11px', color: 'var(--green)' }}>
+                    {(profile.strengths || []).slice(0, 2).join(', ') || "—"}
+                  </span>
+                </div>
+                <div className="summary-field">
+                  <span className="summary-field-label">Interests</span>
+                  <span className="summary-field-value" style={{ fontSize: '11px' }}>
+                    {(profile.interests || []).slice(0, 2).join(', ') || "—"}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Career Match Bar Chart */}
+          {careerData.length > 0 && (
+            <div className="analysis-card" style={{ marginBottom: 'var(--space-5)' }}>
+              <div className="analysis-card-title">
+                <IconTrend /> Top Career Matches
+              </div>
+              <div className="chart-container" style={{ height: '220px' }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={careerData} layout="vertical" margin={{ top: 0, right: 30, left: 20, bottom: 0 }}>
+                    <XAxis type="number" domain={[0, 100]} hide />
+                    <YAxis
+                      type="category"
+                      dataKey="shortName"
+                      tick={{ fill: 'var(--text-secondary)', fontSize: 11, fontFamily: 'Sora, sans-serif' }}
+                      width={110}
+                    />
+                    <Tooltip content={<CustomTooltip />} cursor={{ fill: 'var(--bg-inset)' }} />
+                    <Bar dataKey="score" barSize={14} radius={[0, 4, 4, 0]}>
+                      {careerData.map((entry, index) => (
+                        <Cell
+                          key={index}
+                          fill={entry.score >= 70 ? '#2A7A4B' : entry.score >= 45 ? '#B07D20' : '#6B7280'}
+                        />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          )}
+
+          {/* Detailed Cards */}
+          {suggestions.length > 0 && (
+            <>
+              <div className="section-heading">Detailed Breakdown</div>
+              <div className="recommendations-grid">
+                {suggestions.slice(0, 3).map((rec, index) => {
+                  const score = Math.round((rec.match_score || 0) * 100);
+                  const scoreClass = score >= 70 ? 'high' : score >= 45 ? 'medium' : 'low';
+                  return (
+                    <div key={index} className="rec-card">
+                      <div className="rec-card-header">
+                        <span className="rec-card-number">#{index + 1}</span>
+                        <span className="rec-card-title">{rec.career_path}</span>
+                        <span className={`rec-card-score ${scoreClass}`}>{score}%</span>
+                      </div>
+                      <ul className="rec-signals">
+                        {(rec.supporting_signals || []).slice(0, 3).map((s, i) => (
+                          <li key={i}>{s}</li>
+                        ))}
+                      </ul>
+                      <button
+                        className="rec-explore-btn"
+                        onClick={() => { onClose(); onExplore(rec.career_path); }}
+                      >
+                        Explore path <IconArrow />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
+
+          {/* Footer */}
+          <div className="dashboard-footer">
+            <button
+              className="download-btn"
+              onClick={onDownload}
+              disabled={isDownloading}
+            >
+              <IconDownload />
+              {isDownloading ? "Generating…" : "Download Report"}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default AnalysisDashboard;
+
+
+================================================================================
+FILE: src\components\CareerDetailModal.jsx
+================================================================================
+
+import React, { useState, useEffect } from "react";
+import axios from "axios";
+
+const API_BASE = process.env.REACT_APP_API_URL || "http://localhost:8000";
+
+// ── Icons ─────────────────────────────────────────────────────────────────────
+const IconX = () => (
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+    <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+  </svg>
+);
+const IconStar = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+  </svg>
+);
+const IconBriefcase = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+    <rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>
+  </svg>
+);
+const IconBook = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+  </svg>
+);
+const IconTrend = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+    <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/>
+  </svg>
+);
+const IconGlobe = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+    <circle cx="12" cy="12" r="10"/>
+    <line x1="2" y1="12" x2="22" y2="12"/>
+    <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+  </svg>
+);
+const IconUser = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
+  </svg>
+);
+const IconExt = () => (
+  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+    <polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>
+  </svg>
+);
+const IconPath = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+    <circle cx="12" cy="12" r="10"/>
+    <polyline points="12 6 12 12 16 14"/>
+  </svg>
+);
+
+// ── Sub-components ─────────────────────────────────────────────────────────────
+const Section = ({ icon, title, children, accent = false }) => (
+  <div style={{
+    background: accent ? "var(--accent-muted)" : "var(--bg-elevated)",
+    border: `1px solid ${accent ? "var(--accent-border)" : "var(--border-subtle)"}`,
+    borderRadius: "var(--radius-xl)",
+    padding: "var(--space-5)",
+    marginBottom: "var(--space-4)",
+  }}>
+    <div style={{
+      fontSize: "11px", fontWeight: 700, letterSpacing: "0.8px",
+      textTransform: "uppercase",
+      color: accent ? "var(--accent)" : "var(--text-tertiary)",
+      marginBottom: "var(--space-3)",
+      display: "flex", alignItems: "center", gap: "6px",
+    }}>
+      <span style={{ color: "var(--accent)" }}>{icon}</span>
+      {title}
+    </div>
+    {children}
+  </div>
+);
+
+const SkillTag = ({ label }) => (
+  <span style={{
+    fontSize: "11px", fontWeight: 500, padding: "3px 10px",
+    background: "var(--bg-inset)", color: "var(--text-secondary)",
+    borderRadius: "var(--radius-full)", border: "1px solid var(--border-subtle)",
+    display: "inline-block",
+  }}>{label}</span>
+);
+
+const ScoreBar = ({ score }) => {
+  const pct = score != null ? Math.round(score * 100) : null;
+  if (pct == null) return null;
+  const color = pct >= 70 ? "var(--green)" : pct >= 45 ? "var(--yellow)" : "var(--text-tertiary)";
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+      <div style={{ flex: 1, height: "3px", background: "var(--bg-inset)", borderRadius: "2px" }}>
+        <div style={{ width: `${pct}%`, height: "100%", background: color, borderRadius: "2px", transition: "width 1s ease" }} />
+      </div>
+      <span style={{ fontSize: "13px", fontWeight: 700, fontFamily: "var(--font-mono)", color, minWidth: "36px" }}>
+        {pct}%
+      </span>
+    </div>
+  );
+};
+
+// ── Stat card ──────────────────────────────────────────────────────────────────
+const StatCard = ({ label, value, color }) => (
+  <div style={{
+    background: "var(--bg-elevated)", border: "1px solid var(--border-subtle)",
+    borderRadius: "var(--radius-lg)", padding: "14px",
+  }}>
+    <div style={{ fontSize: "10px", fontWeight: 700, letterSpacing: "0.6px", textTransform: "uppercase", color: "var(--text-tertiary)", marginBottom: "4px" }}>
+      {label}
+    </div>
+    <div style={{ fontSize: "13px", fontWeight: 600, color: color || "var(--text-primary)", lineHeight: 1.4 }}>
+      {value}
+    </div>
+  </div>
+);
+
+// ── Supporting signals from sidebar (shown at top for context) ─────────────────
+const SignalsRow = ({ signals, confidence, cluster }) => {
+  if (!signals?.length && !cluster) return null;
+  const confColor = confidence === "high" ? "var(--green)" : confidence === "medium" ? "var(--yellow)" : "var(--text-tertiary)";
+  return (
+    <div style={{
+      display: "flex", flexWrap: "wrap", gap: "6px", marginBottom: "16px",
+      padding: "10px 14px",
+      background: "var(--bg-inset)", borderRadius: "var(--radius-md)",
+      border: "1px solid var(--border-subtle)",
+    }}>
+      {cluster && (
+        <span style={{ fontSize: "11px", fontWeight: 700, padding: "2px 8px", background: "var(--blue-muted)", color: "var(--blue)", borderRadius: "var(--radius-full)" }}>
+          {cluster}
+        </span>
+      )}
+      {confidence && (
+        <span style={{ fontSize: "11px", fontWeight: 600, padding: "2px 8px", background: "var(--bg-elevated)", color: confColor, borderRadius: "var(--radius-full)", border: `1px solid ${confColor}40` }}>
+          {confidence} match
+        </span>
+      )}
+      {signals?.slice(0, 4).map((s, i) => (
+        <span key={i} style={{ fontSize: "11px", padding: "2px 8px", background: "var(--bg-elevated)", color: "var(--text-secondary)", borderRadius: "var(--radius-full)", border: "1px solid var(--border-subtle)" }}>
+          {s}
+        </span>
+      ))}
+    </div>
+  );
+};
+
+// ── Main component ─────────────────────────────────────────────────────────────
+const CareerDetailModal = ({
+  careerPath,
+  matchScore,
+  supportingSignals,
+  confidence,
+  cluster: clusterProp,
+  conversationId,
+  onClose,
+}) => {
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [activeTab, setActiveTab] = useState("overview"); // overview | roadmap | opportunities | resources
+
+  useEffect(() => {
+    const fetchDetail = async () => {
+      try {
+        const res = await axios.post(`${API_BASE}/api/career/detail`, {
+          career_path: careerPath,
+          conversation_id: conversationId || null,
+        });
+        setData(res.data);
+      } catch (err) {
+        setError("Could not load career details. Please try again.");
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchDetail();
+  }, [careerPath, conversationId]);
+
+  const tabs = [
+    { id: "overview", label: "Overview" },
+    { id: "roadmap", label: "Roadmap" },
+    { id: "opportunities", label: "Opportunities" },
+    { id: "resources", label: "Resources" },
+  ];
+
+  return (
+    <div className="overlay-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="overlay-panel" style={{ maxWidth: "800px" }}>
+
+        {/* ── Sticky header ── */}
+        <div className="overlay-header">
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: "11px", fontWeight: 700, letterSpacing: "0.8px", textTransform: "uppercase", color: "var(--accent)", marginBottom: "4px" }}>
+              {data?.cluster || clusterProp || "Career"}
+            </div>
+            <div className="overlay-title" style={{ fontSize: "20px" }}>{careerPath}</div>
+            {data?.tagline && (
+              <div className="overlay-subtitle" style={{ marginTop: "4px", fontStyle: "italic" }}>
+                {data.tagline}
+              </div>
+            )}
+            {matchScore != null && (
+              <div style={{ marginTop: "10px", maxWidth: "220px" }}>
+                <ScoreBar score={matchScore} />
+              </div>
+            )}
+          </div>
+          <button className="overlay-close" onClick={onClose}><IconX /></button>
+        </div>
+
+        {/* ── Tab nav ── */}
+        {!loading && !error && (
+          <div style={{
+            display: "flex", borderBottom: "1px solid var(--border-subtle)",
+            padding: "0 var(--space-8)", gap: "4px",
+            background: "var(--bg-surface)", position: "sticky", top: "var(--header-height)", zIndex: 4,
+          }}>
+            {tabs.map(tab => (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                style={{
+                  padding: "10px 14px", fontSize: "12px", fontWeight: 600,
+                  border: "none", background: "transparent", cursor: "pointer",
+                  color: activeTab === tab.id ? "var(--accent)" : "var(--text-tertiary)",
+                  borderBottom: activeTab === tab.id ? "2px solid var(--accent)" : "2px solid transparent",
+                  fontFamily: "var(--font-sans)", transition: "color 0.15s",
+                  marginBottom: "-1px",
+                }}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* ── Body ── */}
+        <div className="overlay-body">
+          {loading && (
+            <div style={{ textAlign: "center", padding: "60px 20px", color: "var(--text-tertiary)" }}>
+              <div style={{ fontSize: "28px", marginBottom: "12px", animation: "spin 1.5s linear infinite", display: "inline-block" }}>⟳</div>
+              <div style={{ fontSize: "14px" }}>Building your personalised career breakdown…</div>
+            </div>
+          )}
+
+          {error && (
+            <div style={{ textAlign: "center", padding: "40px", color: "var(--red)", background: "var(--red-muted)", borderRadius: "var(--radius-lg)" }}>
+              {error}
+            </div>
+          )}
+
+          {data && !loading && (
+            <>
+              {/* Signals row — always shown at top */}
+              <SignalsRow
+                signals={supportingSignals}
+                confidence={confidence}
+                cluster={data.cluster || clusterProp}
+              />
+
+              {/* ── OVERVIEW TAB ── */}
+              {activeTab === "overview" && (
+                <>
+                  {/* Why it fits */}
+                  {data.why_perfect_for_student && (
+                    <Section icon={<IconStar />} title="Why This Fits You" accent>
+                      <p style={{ fontSize: "14px", lineHeight: 1.7, color: "var(--text-primary)" }}>
+                        {data.why_perfect_for_student}
+                      </p>
+                    </Section>
+                  )}
+
+                  {/* Quick stats */}
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "16px" }}>
+                    {data.salary_range && <StatCard label="Salary Range" value={data.salary_range} color="var(--green)" />}
+                    {data.growth_outlook && <StatCard label="2025 Job Market" value={data.growth_outlook} />}
+                  </div>
+
+                  {/* Day in life */}
+                  {data.day_in_life && (
+                    <Section icon={<IconBriefcase />} title="A Day in the Life">
+                      <p style={{ fontSize: "13px", lineHeight: 1.7, color: "var(--text-secondary)" }}>
+                        {data.day_in_life}
+                      </p>
+                    </Section>
+                  )}
+
+                  {/* Top skills */}
+                  {data.top_skills?.length > 0 && (
+                    <Section icon={<IconTrend />} title="Key Skills to Develop">
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                        {data.top_skills.map((s, i) => <SkillTag key={i} label={s} />)}
+                      </div>
+                    </Section>
+                  )}
+
+                  {/* Related careers */}
+                  {data.related_careers?.length > 0 && (
+                    <div style={{ marginTop: "8px" }}>
+                      <div style={{ fontSize: "11px", fontWeight: 700, letterSpacing: "0.6px", textTransform: "uppercase", color: "var(--text-tertiary)", marginBottom: "8px" }}>
+                        Related Careers
+                      </div>
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                        {data.related_careers.map((c, i) => (
+                          <span key={i} style={{ fontSize: "12px", padding: "4px 12px", background: "var(--bg-elevated)", border: "1px solid var(--border-default)", borderRadius: "var(--radius-full)", color: "var(--text-secondary)", cursor: "default" }}>
+                            {c}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {/* ── ROADMAP TAB ── */}
+              {activeTab === "roadmap" && (
+                <>
+                  {data.education_path?.length > 0 && (
+                    <Section icon={<IconBook />} title="Education Roadmap">
+                      <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+                        {data.education_path.map((step, i) => (
+                          <div key={i} style={{ display: "flex", gap: "14px", alignItems: "flex-start" }}>
+                            <div style={{
+                              width: "32px", height: "32px", borderRadius: "50%", flexShrink: 0,
+                              background: "var(--accent-muted)", border: "2px solid var(--accent-border)",
+                              display: "flex", alignItems: "center", justifyContent: "center",
+                              fontSize: "12px", fontWeight: 700, fontFamily: "var(--font-mono)", color: "var(--accent)",
+                            }}>
+                              {i + 1}
+                            </div>
+                            <div style={{ flex: 1 }}>
+                              <div style={{ fontSize: "13px", fontWeight: 700, color: "var(--accent)", marginBottom: "4px" }}>
+                                {step.stage}
+                              </div>
+                              <div style={{ fontSize: "13px", color: "var(--text-secondary)", lineHeight: 1.6 }}>
+                                {step.action}
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </Section>
+                  )}
+
+                  {data.application_hints?.length > 0 && (
+                    <Section icon={<IconPath />} title="Application & Essay Hints">
+                      <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                        {data.application_hints.map((hint, i) => (
+                          <div key={i} style={{ display: "flex", gap: "8px", alignItems: "flex-start", fontSize: "13px", color: "var(--text-secondary)", lineHeight: 1.5 }}>
+                            <span style={{ color: "var(--accent)", flexShrink: 0, fontWeight: 700 }}>→</span>
+                            <span>{hint}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </Section>
+                  )}
+                </>
+              )}
+
+              {/* ── OPPORTUNITIES TAB ── */}
+              {activeTab === "opportunities" && (
+                <>
+                  {data.internship_opportunities?.length > 0 ? (
+                    <Section icon={<IconUser />} title="Internships & Exploration for High Schoolers">
+                      <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                        {data.internship_opportunities.map((opp, i) => (
+                          <div key={i} style={{
+                            padding: "12px 14px", background: "var(--bg-surface)",
+                            border: "1px solid var(--border-subtle)", borderRadius: "var(--radius-md)",
+                            transition: "border-color 0.2s",
+                          }}
+                            onMouseEnter={e => e.currentTarget.style.borderColor = "var(--accent-border)"}
+                            onMouseLeave={e => e.currentTarget.style.borderColor = "var(--border-subtle)"}
+                          >
+                            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "4px" }}>
+                              <span style={{ fontSize: "13px", fontWeight: 700, color: "var(--text-primary)" }}>
+                                {opp.org}
+                              </span>
+                              <span style={{ fontSize: "10px", fontWeight: 700, padding: "2px 8px", background: "var(--blue-muted)", color: "var(--blue)", borderRadius: "var(--radius-full)" }}>
+                                {opp.type}
+                              </span>
+                            </div>
+                            <div style={{ fontSize: "12px", color: "var(--text-tertiary)", lineHeight: 1.5 }}>
+                              {opp.how_to_find}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </Section>
+                  ) : (
+                    <div style={{ textAlign: "center", padding: "40px", color: "var(--text-tertiary)", fontSize: "13px" }}>
+                      No specific opportunities found for this career yet.
+                    </div>
+                  )}
+                </>
+              )}
+
+              {/* ── RESOURCES TAB ── */}
+              {activeTab === "resources" && (
+                <>
+                  {data.resources?.length > 0 && (
+                    <Section icon={<IconGlobe />} title="Recommended Resources">
+                      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: "8px" }}>
+                        {data.resources.map((res, i) => (
+                          <div key={i} style={{
+                            background: "var(--bg-surface)", border: "1px solid var(--border-subtle)",
+                            borderRadius: "var(--radius-md)", padding: "10px 12px",
+                            transition: "border-color 0.2s",
+                          }}
+                            onMouseEnter={e => e.currentTarget.style.borderColor = "var(--accent-border)"}
+                            onMouseLeave={e => e.currentTarget.style.borderColor = "var(--border-subtle)"}
+                          >
+                            <div style={{ fontSize: "10px", fontWeight: 700, color: "var(--accent)", marginBottom: "4px", textTransform: "uppercase", letterSpacing: "0.5px" }}>
+                              {res.type || "Resource"}
+                            </div>
+                            {res.url ? (
+                              <a href={res.url} target="_blank" rel="noopener noreferrer" style={{
+                                textDecoration: "none", color: "var(--text-primary)",
+                                fontSize: "12px", fontWeight: 500,
+                                display: "flex", alignItems: "center", justifyContent: "space-between", gap: "4px",
+                              }}>
+                                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{res.name}</span>
+                                <IconExt />
+                              </a>
+                            ) : (
+                              <span style={{ fontSize: "12px", color: "var(--text-primary)", fontWeight: 500 }}>{res.name}</span>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </Section>
+                  )}
+                </>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default CareerDetailModal;
+
+
+================================================================================
+FILE: src\components\CareerSuggestions.jsx
+================================================================================
+
+import React, { useState } from "react";
+import CareerDetailModal from "./CareerDetailModal";
+
+const CareerSuggestions = ({ careers, onExplore, conversationId }) => {
+  const [selected, setSelected] = useState(null); // { careerPath, matchScore }
+
+  const hasData = careers && careers.length > 0;
+
+  if (!hasData) {
+    return (
+      <div style={{
+        padding: "20px 8px", display: "flex", flexDirection: "column",
+        alignItems: "center", gap: "8px", textAlign: "center",
+      }}>
+        <p style={{ fontSize: "12px", color: "var(--text-tertiary)", lineHeight: 1.5 }}>
+          Career matches will appear as we learn more about you.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+        {careers.map((career, index) => {
+          const pct  = Math.round((career.match_score || 0) * 100);
+          const isHigh = pct >= 70;
+          const isMed  = pct >= 40 && pct < 70;
+          const scoreColor = isHigh ? "var(--green)" : isMed ? "var(--yellow)" : "var(--text-tertiary)";
+          const barColor = isHigh
+            ? "linear-gradient(90deg, var(--green), #6BDB9E)"
+            : isMed
+            ? "linear-gradient(90deg, var(--yellow), #EFD080)"
+            : "var(--text-tertiary)";
+
+          return (
+            <div
+              key={index}
+              onClick={() => setSelected({ careerPath: career.career_path, matchScore: career.match_score })}
+              style={{
+                padding: "10px 12px", background: "var(--bg-surface)",
+                border: "1px solid var(--border-subtle)", borderRadius: "var(--radius-md)",
+                cursor: "pointer", transition: "all 0.2s",
+              }}
+              onMouseEnter={e => {
+                e.currentTarget.style.borderColor = "var(--accent-border)";
+                e.currentTarget.style.transform = "translateX(2px)";
+              }}
+              onMouseLeave={e => {
+                e.currentTarget.style.borderColor = "var(--border-subtle)";
+                e.currentTarget.style.transform = "translateX(0)";
+              }}
+            >
+              {/* Header row */}
+              <div style={{ display: "flex", alignItems: "center", marginBottom: "6px", gap: "6px" }}>
+                <span style={{
+                  fontSize: "9px", fontWeight: 700, fontFamily: "var(--font-mono)",
+                  background: "var(--accent-muted)", color: "var(--accent)",
+                  padding: "1px 6px", borderRadius: "var(--radius-sm)", flexShrink: 0,
+                }}>
+                  #{index + 1}
+                </span>
+                <span style={{
+                  fontSize: "12px", fontWeight: 600, color: "var(--text-primary)",
+                  flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+                }}>
+                  {career.career_path}
+                </span>
+                <span style={{
+                  fontSize: "11px", fontWeight: 700, fontFamily: "var(--font-mono)",
+                  color: scoreColor, flexShrink: 0,
+                }}>
+                  {pct}%
+                </span>
+              </div>
+
+              {/* Score bar */}
+              <div style={{ height: "2px", background: "var(--bg-inset)", borderRadius: "2px", overflow: "hidden", marginBottom: "6px" }}>
+                <div style={{ width: `${pct}%`, height: "100%", background: barColor, borderRadius: "2px", transition: "width 0.8s ease" }} />
+              </div>
+
+              {/* Signals */}
+              {career.supporting_signals?.length > 0 && (
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "3px" }}>
+                  {career.supporting_signals.slice(0, 2).map((s, i) => (
+                    <span key={i} style={{
+                      fontSize: "10px", background: "var(--bg-inset)",
+                      padding: "1px 6px", borderRadius: "4px", color: "var(--text-tertiary)",
+                    }}>
+                      {s}
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {/* Click hint */}
+              <div style={{ fontSize: "10px", color: "var(--accent)", marginTop: "6px", opacity: 0.7 }}>
+                Tap for full career details →
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Career Detail Modal */}
+      {selected && (
+        <CareerDetailModal
+          careerPath={selected.careerPath}
+          matchScore={selected.matchScore}
+          conversationId={conversationId}
+          onClose={() => setSelected(null)}
+        />
+      )}
+    </>
+  );
+};
+
+export default CareerSuggestions;
+
+
+================================================================================
+FILE: src\components\ChatInput.jsx
+================================================================================
+
+import React, { useState, useEffect } from "react";
+import { FaMicrophone, FaMicrophoneSlash, FaPaperPlane } from "react-icons/fa";
+import useSpeechToText from "../hooks/useSpeechToText";
+
+const ChatInput = ({ onSend, disabled }) => {
+  const [inputText, setInputText] = useState("");
+  const {
+    isListening,
+    transcript,
+    interimTranscript,
+    isSupported,
+    startListening,
+    stopListening,
+    resetTranscript,
+  } = useSpeechToText();
+
+  // When speech transcript updates, append to input
+  useEffect(() => {
+    if (transcript) {
+      setInputText((prev) => {
+        const trimmedPrev = prev.trim();
+        const trimmedTranscript = transcript.trim();
+        if (trimmedPrev && !trimmedPrev.endsWith(trimmedTranscript)) {
+          return trimmedPrev + " " + trimmedTranscript;
+        }
+        return trimmedTranscript;
+      });
+    }
+  }, [transcript]);
+
+  const handleSend = () => {
+    const text = inputText.trim();
+    if (!text || disabled) return;
+
+    onSend(text);
+    setInputText("");
+    resetTranscript();
+
+    if (isListening) {
+      stopListening();
+    }
+  };
+
+  const handleKeyDown = (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      handleSend();
+    }
+  };
+
+  const toggleMic = () => {
+    if (isListening) {
+      stopListening();
+    } else {
+      startListening();
+    }
+  };
+
+  return (
+    <div className="chat-input-container">
+      {isListening && (
+        <div className="listening-indicator">
+          <div className="pulse-dot" />
+          <span>Listening...</span>
+          {interimTranscript && (
+            <span className="interim-text">{interimTranscript}</span>
+          )}
+        </div>
+      )}
+
+      <div className="chat-input-row">
+        {isSupported && (
+          <button
+            className={`mic-button ${isListening ? "active" : ""}`}
+            onClick={toggleMic}
+            disabled={disabled}
+            title={isListening ? "Stop listening" : "Start voice input"}
+          >
+            {isListening ? <FaMicrophoneSlash /> : <FaMicrophone />}
+          </button>
+        )}
+
+        <textarea
+          className="chat-textarea"
+          value={inputText}
+          onChange={(e) => setInputText(e.target.value)}
+          onKeyDown={handleKeyDown}
+          placeholder={
+            disabled ? "Please wait..." : "Type or speak your message..."
+          }
+          disabled={disabled}
+          rows={1}
+        />
+
+        <button
+          className="send-button"
+          onClick={handleSend}
+          disabled={disabled || !inputText.trim()}
+          title="Send message"
+        >
+          <FaPaperPlane />
+        </button>
+      </div>
+    </div>
+  );
+};
+
+export default ChatInput;
+
+
+================================================================================
+FILE: src\components\ChatInterface.jsx
+================================================================================
+
+import React, { useState, useRef, useEffect, useCallback } from "react";
+import ChatMessage from "./ChatMessage";
+import VoiceOrb from "./VoiceOrb";
+import SidePanel from "./SidePanel";
+import AnalysisDashboard from "./AnalysisDashboard";
+import useSpeechToText from "../hooks/useSpeechToText";
+import useTextToSpeech from "../hooks/useTextToSpeech";
+import ExploreModal from "./ExploreModal";
+import SopModal from "./SopModal";
+import {
+  startChat,
+  sendMessage,
+  updateProfile,
+  exploreCareer,
+  generateSop,
+  downloadReport,
+} from "../services/api";
+
+// ── Icons ─────────────────────────────────────────────────────────────────────
+const IconSend = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+    <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
+  </svg>
+);
+const IconMic = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+    <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+    <line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/>
+  </svg>
+);
+const IconMicOff = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <line x1="1" y1="1" x2="23" y2="23"/>
+    <path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V4a3 3 0 0 0-5.94-.6"/>
+    <path d="M17 16.95A7 7 0 0 1 5 12v-2m14 0v2a7 7 0 0 1-.11 1.23"/>
+    <line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/>
+  </svg>
+);
+const IconSun = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="12" cy="12" r="5"/>
+    <line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/>
+    <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
+    <line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/>
+    <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+  </svg>
+);
+const IconMoon = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+  </svg>
+);
+const IconPlus = () => (
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+    <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+  </svg>
+);
+const IconBarChart = () => (
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>
+  </svg>
+);
+const IconEdit = () => (
+  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+    <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+  </svg>
+);
+const IconSidebar = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+    <line x1="9" y1="3" x2="9" y2="21"/>
+  </svg>
+);
+
+// ── Component ─────────────────────────────────────────────────────────────────
+const ChatInterface = () => {
+
+  // Theme — persisted
+  const [theme, setTheme] = useState(() => localStorage.getItem("ivy-theme") || "dark");
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+    localStorage.setItem("ivy-theme", theme);
+  }, [theme]);
+  const toggleTheme = () => setTheme(t => t === "light" ? "dark" : "light");
+
+  // Core chat state
+  const [conversationId, setConversationId] = useState(null);
+  const [messages, setMessages]             = useState([]);
+  const [isProcessing, setIsProcessing]     = useState(false);
+  const [chatStatus, setChatStatus]         = useState("idle");
+  const [chatStage, setChatStage]           = useState("onboarding");
+  const [turnCount, setTurnCount]           = useState(0);
+
+  // Profile state — all new backend fields
+  const [profile, setProfile]               = useState(null);
+  const [completeness, setCompleteness]     = useState(0);
+  const [topCareers, setTopCareers]         = useState([]);
+  const [sidebarNotes, setSidebarNotes]     = useState([]);  // NEW
+  const [profileUpdating, setProfileUpdating] = useState(false);
+
+  // UI toggles
+  const [sidePanelOpen, setSidePanelOpen]   = useState(true);
+  const [showAnalysis, setShowAnalysis]     = useState(false);
+  const [exploreData, setExploreData]       = useState(null);
+  const [showSopModal, setShowSopModal]     = useState(false);
+  const [sopData, setSopData]               = useState({ sop_text: "", tips: [] });
+  const [isGeneratingSop, setIsGeneratingSop] = useState(false);
+  const [voiceActive, setVoiceActive]       = useState(false);
+  const [isDownloading, setIsDownloading]   = useState(false);
+  const [inputText, setInputText]           = useState("");
+
+  // Refs
+  const messagesEndRef      = useRef(null);
+  const conversationIdRef   = useRef(null);
+  const voiceActiveRef      = useRef(false);
+  const textareaRef         = useRef(null);
+  const profileUpdatingRef  = useRef(false);
+
+  // Keep refs in sync
+  useEffect(() => { conversationIdRef.current = conversationId; }, [conversationId]);
+  useEffect(() => { voiceActiveRef.current = voiceActive; },      [voiceActive]);
+  useEffect(() => { profileUpdatingRef.current = profileUpdating; }, [profileUpdating]);
+
+  // Auto-scroll
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages]);
+
+  // Auto-resize textarea
+  useEffect(() => {
+    if (textareaRef.current) {
+      textareaRef.current.style.height = "auto";
+      textareaRef.current.style.height =
+        Math.min(textareaRef.current.scrollHeight, 120) + "px";
+    }
+  }, [inputText]);
+
+  // ── TTS pause/resume ───────────────────────────────────────────────────────
+  const handleTTSStart = useCallback(() => {
+    sttRef.current?.pauseListening();
+  }, []);
+  const handleTTSEnd = useCallback(() => {
+    if (voiceActiveRef.current)
+      setTimeout(() => sttRef.current?.resumeListening(), 300);
+  }, []);
+
+  const tts = useTextToSpeech({ onSpeakStart: handleTTSStart, onSpeakEnd: handleTTSEnd });
+
+  // ── Profile update — reads ALL new backend fields ─────────────────────────
+  const handleProfileUpdate = useCallback(async (cid) => {
+    const id = cid || conversationIdRef.current;
+    if (!id || profileUpdatingRef.current) return;
+    profileUpdatingRef.current = true;
+    setProfileUpdating(true);
+    try {
+      const data = await updateProfile(id);
+      if (data.profile)             setProfile(data.profile);
+      if (data.completeness_pct != null) setCompleteness(data.completeness_pct);
+      if (data.top_career_paths)    setTopCareers(data.top_career_paths);
+      if (data.sidebar_notes)       setSidebarNotes(data.sidebar_notes);  // NEW
+    } catch (err) {
+      console.error("Profile update error:", err);
+    } finally {
+      profileUpdatingRef.current = false;
+      setProfileUpdating(false);
+    }
+  }, []);
+
+  // ── Voice result handler ───────────────────────────────────────────────────
+  const handleVoiceResult = useCallback(async (text) => {
+    if (!conversationIdRef.current || isProcessing || !text.trim()) return;
+    tts.stop();
+    setMessages(prev => [...prev, { id: Date.now(), role: "user", text: text.trim(), timestamp: new Date() }]);
+    setIsProcessing(true);
+    sttRef.current?.pauseListening();
+    try {
+      const res = await sendMessage(conversationIdRef.current, text.trim());
+      setMessages(prev => [...prev, { id: Date.now() + 1, role: "bot", text: res.reply, timestamp: new Date() }]);
+      setChatStatus(res.status);
+      if (res.stage)        setChatStage(res.stage);
+      if (res.turn_number)  setTurnCount(res.turn_number);
+      tts.speak(res.reply);
+      if (res.profile_update_required || (res.turn_number || 0) % 3 === 0)
+        handleProfileUpdate(conversationIdRef.current);
+    } catch {
+      setMessages(prev => [...prev, { id: Date.now() + 1, role: "bot", text: "Sorry, something went wrong. Try again?", timestamp: new Date() }]);
+      if (voiceActiveRef.current) setTimeout(() => sttRef.current?.resumeListening(), 300);
+    } finally {
+      setIsProcessing(false);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isProcessing, handleProfileUpdate]);
+
+  const stt = useSpeechToText({ onFinalResult: handleVoiceResult, silenceTimeout: 2500 });
+  const sttRef = useRef(stt);
+  useEffect(() => { sttRef.current = stt; }, [stt]);
+
+  // ── Init chat ──────────────────────────────────────────────────────────────
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { initChat(); }, []);
+
+  const initChat = async () => {
+    try {
+      setIsProcessing(true);
+      const data = await startChat();
+      setConversationId(data.conversation_id);
+      conversationIdRef.current = data.conversation_id;
+      setChatStatus("active");
+      if (data.stage) setChatStage(data.stage);
+      setMessages([{ id: Date.now(), role: "bot", text: data.message, timestamp: new Date() }]);
+      setTimeout(() => tts.speak(data.message), 500);
+    } catch {
+      setMessages([{ id: Date.now(), role: "bot", text: "Sorry, I couldn't connect. Please refresh.", timestamp: new Date() }]);
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  // ── Text send ──────────────────────────────────────────────────────────────
+  const handleSendText = async () => {
+    const text = inputText.trim();
+    if (!text || isProcessing || !conversationId) return;
+    setInputText("");
+    setMessages(prev => [...prev, { id: Date.now(), role: "user", text, timestamp: new Date() }]);
+    setIsProcessing(true);
+    try {
+      const res = await sendMessage(conversationId, text);
+      setMessages(prev => [...prev, { id: Date.now() + 1, role: "bot", text: res.reply, timestamp: new Date() }]);
+      setChatStatus(res.status);
+      if (res.stage)        setChatStage(res.stage);
+      if (res.turn_number != null) setTurnCount(res.turn_number);
+      const nextTurn = (res.turn_number ?? turnCount) + 1;
+      // Only update on explicit flag OR every 3 turns to conserve quota
+      if (res.profile_update_required || nextTurn % 3 === 0)
+        handleProfileUpdate(conversationId);
+    } catch {
+      setMessages(prev => [...prev, { id: Date.now() + 1, role: "bot", text: "Sorry, something went wrong. Try again?", timestamp: new Date() }]);
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleKeyDown = (e) => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSendText(); }
+  };
+
+  // ── Feature handlers ───────────────────────────────────────────────────────
+  const handleAnalyze = () => { if (profile) setShowAnalysis(true); };
+
+  const handleGenerateSop = async () => {
+    if (!conversationIdRef.current || isGeneratingSop) return;
+    setIsGeneratingSop(true);
+    // DO NOT setIsProcessing — that triggers VoiceOrb "Thinking" state
+    try {
+      const data = await generateSop(conversationIdRef.current);
+      setSopData({ sop_text: data.sop_text || "", tips: data.tips || [] });
+      setShowSopModal(true);
+    } catch (err) { console.error("SOP error:", err); }
+    finally { setIsGeneratingSop(false); }
+  };
+
+  const handleDownloadReport = async () => {
+    if (!conversationIdRef.current || isDownloading) return;
+    setIsDownloading(true);
+    try { await downloadReport(conversationIdRef.current); }
+    catch (err) { console.error("Download error:", err); }
+    finally { setIsDownloading(false); }
+  };
+
+  const [isExploring, setIsExploring] = useState(false);
+
+  const handleExplore = async (careerPath) => {
+    setShowAnalysis(false);
+    setIsExploring(true);
+    // DO NOT setIsProcessing — that triggers VoiceOrb "Thinking" state
+    try { setExploreData(await exploreCareer(careerPath)); }
+    catch (err) { console.error("Explore error:", err); }
+    finally { setIsExploring(false); }
+  };
+
+  // ── Voice/mic ──────────────────────────────────────────────────────────────
+  const toggleVoice = () => {
+    if (voiceActive) { stt.stopListening(); tts.stop(); setVoiceActive(false); }
+    else { setVoiceActive(true); if (!tts.isSpeaking) stt.startListening(); }
+  };
+  const toggleMic = () => { if (stt.isListening) stt.stopListening(); else stt.startListening(); };
+
+  // ── New chat ───────────────────────────────────────────────────────────────
+  const handleNewChat = () => {
+    stt.stopListening(); tts.stop(); setVoiceActive(false);
+    setMessages([]); setProfile(null); setCompleteness(0);
+    setTopCareers([]); setSidebarNotes([]); setShowAnalysis(false);
+    setExploreData(null); setShowSopModal(false);
+    setSopData({ sop_text: "", tips: [] });
+    setChatStatus("idle"); setChatStage("onboarding");
+    setConversationId(null); setTurnCount(0); setInputText("");
+    initChat();
+  };
+
+  // ── Sidebar toggle — KEY FIX ──────────────────────────────────────────────
+  const toggleSidebar = useCallback(() => {
+    setSidePanelOpen(prev => !prev);
+  }, []);
+
+  // Helpers
+  const getVoiceStatusText = () => {
+    if (tts.isSpeaking) return "Speaking";
+    if (isProcessing)   return "Thinking";
+    if (stt.interimTranscript || stt.currentTranscript) return "Listening";
+    return "Ready";
+  };
+
+  const stageLabel = {
+    onboarding:     "Getting started",
+    discovery:      "Exploring you",
+    recommendation: "Finding paths",
+    refinement:     "Narrowing down",
+    summary:        "Wrapping up",
+    done:           "Complete",
+  }[chatStage] || "Session active";
+
+  // ── Render ─────────────────────────────────────────────────────────────────
+  return (
+    <div className="app-container" data-theme={theme}>
+
+      {/* ── Sidebar — open/closed wired via isOpen prop ── */}
+      <SidePanel
+        profile={profile}
+        completeness={completeness}
+        careers={topCareers}
+        sidebarNotes={sidebarNotes}
+        onExplore={handleExplore}
+        isOpen={sidePanelOpen}
+        onToggle={toggleSidebar}
+        profileUpdating={profileUpdating}
+        conversationId={conversationId}
+      />
+
+      {/* ── Main chat ── */}
+      <div className="chat-container">
+
+        {/* Header */}
+        <div className="chat-header">
+          <div className="chat-header-left" style={{ paddingLeft: "40px" }}>
+            <div className="session-info">
+              <div className="session-title">Career Guidance</div>
+              <div className="session-subtitle">
+                <div className={`status-dot ${chatStatus === "active" ? "active" : ""}`} />
+                {voiceActive
+                  ? <span className="voice-badge">{getVoiceStatusText()}</span>
+                  : <span>{stageLabel}</span>
+                }
+              </div>
+            </div>
+          </div>
+
+          <div className="chat-header-actions">
+            <button
+              className="theme-toggle"
+              onClick={toggleTheme}
+              title={`Switch to ${theme === "light" ? "dark" : "light"} mode`}
+            >
+              {theme === "light" ? <IconMoon /> : <IconSun />}
+            </button>
+
+            {profile && (
+              <>
+                <button
+                  className="btn btn-ghost"
+                  onClick={handleAnalyze}
+                  style={{ gap: "6px", fontSize: "12px" }}
+                >
+                  <IconBarChart /> Analysis
+                </button>
+                <button
+                  className="btn btn-ghost"
+                  onClick={handleGenerateSop}
+                  disabled={isGeneratingSop}
+                  style={{ gap: "6px", fontSize: "12px" }}
+                >
+                  <IconEdit /> {isGeneratingSop ? "Writing…" : "Essay"}
+                </button>
+              </>
+            )}
+
+            <button
+              className="btn btn-accent"
+              onClick={handleNewChat}
+              style={{ gap: "6px", fontSize: "12px" }}
+            >
+              <IconPlus /> New
+            </button>
+          </div>
+        </div>
+
+        {/* Messages */}
+        <div className="chat-messages">
+          {messages.length === 0 && !isProcessing && (
+            <div style={{
+              display: "flex", flexDirection: "column",
+              alignItems: "center", justifyContent: "center",
+              padding: "60px 20px", textAlign: "center", opacity: 0.5, flex: 1,
+            }}>
+              <div style={{ fontSize: "36px", marginBottom: "12px", opacity: 0.4 }}>✦</div>
+              <div style={{
+                fontFamily: "var(--font-display)", fontSize: "20px",
+                fontWeight: 300, color: "var(--text-secondary)",
+                letterSpacing: "-0.2px", fontStyle: "italic",
+              }}>Start your career conversation</div>
+              <div style={{ fontSize: "13px", color: "var(--text-tertiary)", marginTop: "8px" }}>
+                Tell me about yourself — I'll help discover your path.
+              </div>
+            </div>
+          )}
+
+          {messages.map((msg) => (
+            <ChatMessage key={msg.id} message={msg} />
+          ))}
+
+          {isProcessing && (
+            <div className="chat-message bot">
+              <div className="message-avatar" />
+              <div className="message-body">
+                <div className="message-sender">Ivy</div>
+                <div className="typing-bubble">
+                  <div className="typing-dot" />
+                  <div className="typing-dot" />
+                  <div className="typing-dot" />
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div ref={messagesEndRef} />
+        </div>
+
+        {/* Live Transcript */}
+        {voiceActive && !tts.isSpeaking && (stt.currentTranscript || stt.interimTranscript) && (
+          <div className="live-transcript">
+            <div className="live-transcript-row">
+              <svg className="live-transcript-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+              </svg>
+              <div className="live-transcript-text">
+                {stt.currentTranscript && <span>{stt.currentTranscript}</span>}
+                {stt.interimTranscript && <span className="interim-text"> {stt.interimTranscript}</span>}
+              </div>
+            </div>
+            <div className="live-transcript-hint">Sending after pause…</div>
+          </div>
+        )}
+
+        {/* Footer / Input */}
+        <div className="chat-footer">
+          <VoiceOrb
+            isActive={voiceActive}
+            isListening={stt.isListening}
+            isSpeaking={tts.isSpeaking}
+            isProcessing={isProcessing}
+            isSupported={stt.isSupported}
+            onToggle={toggleVoice}
+          />
+          <div className="voice-divider" />
+          <div className="chat-input-wrapper">
+            <div className="chat-input-row">
+              <textarea
+                ref={textareaRef}
+                className="chat-textarea"
+                value={inputText}
+                onChange={(e) => setInputText(e.target.value)}
+                onKeyDown={handleKeyDown}
+                placeholder={isProcessing ? "Ivy is thinking…" : "Type your message…"}
+                disabled={isProcessing}
+                rows={1}
+              />
+              <button
+                className="send-btn"
+                onClick={handleSendText}
+                disabled={isProcessing || !inputText.trim()}
+                title="Send"
+              >
+                <IconSend />
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* ── Modals ── */}
+      {showSopModal && (
+        <SopModal
+          text={sopData.sop_text}
+          tips={sopData.tips}
+          onClose={() => setShowSopModal(false)}
+        />
+      )}
+
+      {showAnalysis && (
+        <AnalysisDashboard
+          profile={profile}
+          onClose={() => setShowAnalysis(false)}
+          onExplore={handleExplore}
+          onDownload={handleDownloadReport}
+          isDownloading={isDownloading}
+        />
+      )}
+
+      {exploreData && (
+        <ExploreModal data={exploreData} onClose={() => setExploreData(null)} />
+      )}
+    </div>
+  );
+};
+
+export default ChatInterface;
+
+
+================================================================================
+FILE: src\components\ChatInterfaceBackup1.jsx
+================================================================================
+
+import React, { useState, useRef, useEffect, useCallback } from "react";
+import ChatMessage from "./ChatMessage";
+import VoiceOrb from "./VoiceOrb";
+import SidePanel from "./SidePanel";
+import AnalysisDashboard from "./AnalysisDashboard";
+import useSpeechToText from "../hooks/useSpeechToText";
+import useTextToSpeech from "../hooks/useTextToSpeech";
+import {
+  startChat,
+  sendMessage,
+  updateProfile,
+  analyzeChat,
+  exploreCareer,
+} from "../services/api";
+
+const ChatInterface = () => {
+  const [conversationId, setConversationId] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [chatStatus, setChatStatus] = useState("idle");
+
+  const [profile, setProfile] = useState(null);
+  const [completeness, setCompleteness] = useState(0);
+  const [topCareers, setTopCareers] = useState([]);
+  const [profileUpdating, setProfileUpdating] = useState(false);
+
+  const [sidePanelOpen, setSidePanelOpen] = useState(true);
+  const [analysis, setAnalysis] = useState(null);
+  const [showAnalysis, setShowAnalysis] = useState(false);
+  const [voiceActive, setVoiceActive] = useState(false);
+
+  const messagesEndRef = useRef(null);
+  const conversationIdRef = useRef(null);
+  const voiceActiveRef = useRef(false);
+
+  useEffect(() => {
+    conversationIdRef.current = conversationId;
+  }, [conversationId]);
+
+  useEffect(() => {
+    voiceActiveRef.current = voiceActive;
+  }, [voiceActive]);
+
+  // ── TTS callbacks: pause/resume mic ──
+  const handleTTSStart = useCallback(() => {
+    // Pause mic when bot starts speaking
+    sttRef.current?.pauseListening();
+  }, []);
+
+  const handleTTSEnd = useCallback(() => {
+    // Resume mic when bot finishes speaking (only if voice mode is on)
+    if (voiceActiveRef.current) {
+      setTimeout(() => {
+        sttRef.current?.resumeListening();
+      }, 300); // small delay to avoid catching tail-end audio
+    }
+  }, []);
+
+  // ── Hooks ──
+  const tts = useTextToSpeech({
+    onSpeakStart: handleTTSStart,
+    onSpeakEnd: handleTTSEnd,
+  });
+
+  const handleVoiceResult = useCallback(
+    async (text) => {
+      if (!conversationIdRef.current || isProcessing || !text.trim()) return;
+
+      // Stop TTS if somehow still speaking
+      tts.stop();
+
+      const userMsg = {
+        id: Date.now(),
+        role: "user",
+        text: text.trim(),
+        timestamp: new Date(),
+      };
+      setMessages((prev) => [...prev, userMsg]);
+      setIsProcessing(true);
+
+      // Pause listening during API call
+      sttRef.current?.pauseListening();
+
+      try {
+        const response = await sendMessage(
+          conversationIdRef.current,
+          text.trim()
+        );
+
+        const botMsg = {
+          id: Date.now() + 1,
+          role: "bot",
+          text: response.reply,
+          timestamp: new Date(),
+        };
+        setMessages((prev) => [...prev, botMsg]);
+        setChatStatus(response.status);
+
+        // Speak reply — mic stays paused until TTS finishes (handleTTSEnd)
+        tts.speak(response.reply);
+
+        if (response.profile_update_required) {
+          handleProfileUpdate();
+        }
+      } catch (error) {
+        console.error("Failed to send message:", error);
+        const errorMsg = {
+          id: Date.now() + 1,
+          role: "bot",
+          text: "Sorry, something went wrong. Could you try again?",
+          timestamp: new Date(),
+        };
+        setMessages((prev) => [...prev, errorMsg]);
+
+        // Resume listening on error since TTS won't fire
+        if (voiceActiveRef.current) {
+          setTimeout(() => sttRef.current?.resumeListening(), 300);
+        }
+      } finally {
+        setIsProcessing(false);
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [isProcessing]
+  );
+
+  const stt = useSpeechToText({
+    onFinalResult: handleVoiceResult,
+    silenceTimeout: 2500,
+  });
+
+  // Store stt ref so TTS callbacks can access it
+  const sttRef = useRef(stt);
+  useEffect(() => {
+    sttRef.current = stt;
+  }, [stt]);
+
+  // ── REMOVE the old useEffect that stopped TTS on interim speech ──
+  // (No longer needed — mic is off while bot speaks)
+
+  // Auto-scroll
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages]);
+
+  useEffect(() => {
+    initChat();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const initChat = async () => {
+    try {
+      setIsProcessing(true);
+      const data = await startChat();
+      setConversationId(data.conversation_id);
+      conversationIdRef.current = data.conversation_id;
+      setChatStatus("active");
+
+      const greeting = {
+        id: Date.now(),
+        role: "bot",
+        text: data.message,
+        timestamp: new Date(),
+      };
+      setMessages([greeting]);
+
+      // Speak greeting — mic will resume after via handleTTSEnd
+      setTimeout(() => tts.speak(data.message), 500);
+    } catch (error) {
+      console.error("Failed to start chat:", error);
+      setMessages([
+        {
+          id: Date.now(),
+          role: "bot",
+          text: "Sorry, I couldn't connect. Please refresh.",
+          timestamp: new Date(),
+        },
+      ]);
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleProfileUpdate = async () => {
+    if (!conversationIdRef.current || profileUpdating) return;
+    setProfileUpdating(true);
+    try {
+      const profileData = await updateProfile(conversationIdRef.current);
+      setProfile(profileData.profile);
+      setCompleteness(profileData.completeness_pct);
+      setTopCareers(profileData.top_career_paths || []);
+    } catch (error) {
+      console.error("Failed to update profile:", error);
+    } finally {
+      setProfileUpdating(false);
+    }
+  };
+
+  const handleAnalyze = async () => {
+    if (!conversationId) return;
+    setIsProcessing(true);
+    try {
+      const result = await analyzeChat(conversationId);
+      setAnalysis(result);
+      setShowAnalysis(true);
+    } catch (error) {
+      console.error("Failed to analyze:", error);
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleExplore = async (careerPath) => {
+    try {
+      const data = await exploreCareer(careerPath);
+      const exploreMsg = {
+        id: Date.now(),
+        role: "bot",
+        text: `📚 ${data.career_path}\n\n${data.preparation_guide}\n\nResources:\n${data.resources.map((r) => `• ${r}`).join("\n")}\n\nTrends:\n${data.current_trends}`,
+        timestamp: new Date(),
+      };
+      setMessages((prev) => [...prev, exploreMsg]);
+      tts.speak(
+        `Here's what I found about ${data.career_path}. ${data.preparation_guide}`
+      );
+    } catch (error) {
+      console.error("Failed to explore:", error);
+    }
+  };
+
+  const toggleVoice = () => {
+    if (voiceActive) {
+      stt.stopListening();
+      tts.stop();
+      setVoiceActive(false);
+    } else {
+      setVoiceActive(true);
+      // If bot is not speaking, start listening immediately
+      if (!tts.isSpeaking) {
+        stt.startListening();
+      }
+      // If bot IS speaking, mic will auto-resume when TTS ends (handleTTSEnd)
+    }
+  };
+
+  const handleNewChat = () => {
+    stt.stopListening();
+    tts.stop();
+    setVoiceActive(false);
+    setMessages([]);
+    setProfile(null);
+    setCompleteness(0);
+    setTopCareers([]);
+    setAnalysis(null);
+    setShowAnalysis(false);
+    setChatStatus("idle");
+    setConversationId(null);
+    initChat();
+  };
+
+  return (
+    <div className="app-container">
+      <SidePanel
+        profile={profile}
+        completeness={completeness}
+        careers={topCareers}
+        onExplore={handleExplore}
+        isOpen={sidePanelOpen}
+        onToggle={() => setSidePanelOpen(!sidePanelOpen)}
+        profileUpdating={profileUpdating}
+      />
+
+      <div className={`chat-container ${sidePanelOpen ? "with-panel" : ""}`}>
+        <div className="chat-header">
+          <div className="chat-header-left">
+            <div className={`header-dot ${voiceActive ? "active" : ""}`} />
+            <h1>Career AI Guide</h1>
+            {voiceActive && (
+              <span className="voice-status">
+                {tts.isSpeaking
+                  ? "🔊 Speaking..."
+                  : isProcessing
+                    ? "⏳ Thinking..."
+                    : stt.interimTranscript || stt.currentTranscript
+                      ? "👂 Hearing you..."
+                      : "🎙️ Listening..."}
+              </span>
+            )}
+          </div>
+          <div className="chat-header-right">
+            {chatStatus === "ready_for_analysis" && (
+              <button className="analyze-button" onClick={handleAnalyze}>
+                🎯 View Analysis
+              </button>
+            )}
+            <button className="new-chat-button" onClick={handleNewChat}>
+              + New
+            </button>
+          </div>
+        </div>
+
+        <div className="chat-messages">
+          {messages.map((msg) => (
+            <ChatMessage key={msg.id} message={msg} />
+          ))}
+
+          {isProcessing && (
+            <div className="chat-message bot">
+              <div className="message-avatar">🤖</div>
+              <div className="message-content">
+                <div className="typing-indicator">
+                  <span></span>
+                  <span></span>
+                  <span></span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div ref={messagesEndRef} />
+        </div>
+
+        {voiceActive &&
+          !tts.isSpeaking &&
+          (stt.currentTranscript || stt.interimTranscript) && (
+            <div className="live-transcript">
+              <div className="live-transcript-text">
+                {stt.currentTranscript && (
+                  <span className="final-text">{stt.currentTranscript}</span>
+                )}
+                {stt.interimTranscript && (
+                  <span className="interim-text"> {stt.interimTranscript}</span>
+                )}
+              </div>
+              <div className="transcript-hint">Sending after pause...</div>
+            </div>
+          )}
+
+        <VoiceOrb
+          isActive={voiceActive}
+          isListening={stt.isListening}
+          isSpeaking={tts.isSpeaking}
+          isProcessing={isProcessing}
+          isSupported={stt.isSupported}
+          onToggle={toggleVoice}
+        />
+      </div>
+
+      {showAnalysis && (
+        <AnalysisDashboard
+          analysis={analysis}
+          onClose={() => setShowAnalysis(false)}
+          onExplore={handleExplore}
+        />
+      )}
+    </div>
+  );
+};
+
+export default ChatInterface;
+
+
+================================================================================
+FILE: src\components\ChatMessage.jsx
+================================================================================
+
+import React from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+
+const IconUser = () => (
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
+  </svg>
+);
+
+const ChatMessage = ({ message }) => {
+  const isBot = message.role === "bot";
+  const timeStr = new Date(message.timestamp).toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
+  return (
+    <div className={`chat-message ${isBot ? "bot" : "user"}`}>
+      <div className="message-avatar">
+        {!isBot && <IconUser />}
+      </div>
+      <div className="message-body">
+        <div className="message-sender">{isBot ? "Ivy" : "You"}</div>
+        <div className="message-bubble">
+          {isBot ? (
+            <div className="message-text markdown-body">
+              <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                {message.text}
+              </ReactMarkdown>
+            </div>
+          ) : (
+            <div className="message-text">{message.text}</div>
+          )}
+        </div>
+        <div className="message-time">{timeStr}</div>
+      </div>
+    </div>
+  );
+};
+
+export default ChatMessage;
+
+
+================================================================================
+FILE: src\components\ExploreModal.jsx
+================================================================================
+
+import React from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+
+const IconX = () => (
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+    <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+  </svg>
+);
+const IconBook = () => (
+  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+  </svg>
+);
+const IconTrend = () => (
+  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+    <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/>
+  </svg>
+);
+const IconGlobe = () => (
+  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+    <circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+  </svg>
+);
+const IconExt = () => (
+  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>
+  </svg>
+);
+
+const ExploreModal = ({ data, onClose }) => {
+  if (!data) return null;
+
+  return (
+    <div className="overlay-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="overlay-panel explore-panel">
+        <div className="overlay-header">
+          <div>
+            <div className="overlay-title">Career Deep Dive</div>
+            <div className="explore-role-label">{data.career_path}</div>
+          </div>
+          <button className="overlay-close" onClick={onClose}>
+            <IconX />
+          </button>
+        </div>
+
+        <div className="overlay-body">
+          <div className="explore-section">
+            <div className="explore-section-title"><IconBook /> How to Prepare</div>
+            <div className="markdown-content">
+              <ReactMarkdown remarkPlugins={[remarkGfm]}>{data.preparation_guide}</ReactMarkdown>
+            </div>
+          </div>
+
+          <div className="explore-section">
+            <div className="explore-section-title"><IconTrend /> Industry Trends</div>
+            <div className="markdown-content">
+              <ReactMarkdown remarkPlugins={[remarkGfm]}>{data.current_trends}</ReactMarkdown>
+            </div>
+          </div>
+
+          {data.resources && data.resources.length > 0 && (
+            <div className="explore-section">
+              <div className="explore-section-title"><IconGlobe /> Recommended Resources</div>
+              <div className="resources-grid">
+                {data.resources.map((res, index) => {
+                  const parts = res.split(': http');
+                  const label = parts[0];
+                  const link = parts.length > 1 ? 'http' + parts[1] : null;
+                  return (
+                    <div key={index} className="resource-item">
+                      {link ? (
+                        <a href={link} target="_blank" rel="noopener noreferrer" className="resource-link">
+                          <span>{label}</span>
+                          <IconExt className="resource-link-icon" />
+                        </a>
+                      ) : (
+                        <span style={{ fontSize: '13px', color: 'var(--text-primary)' }}>{res}</span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default ExploreModal;
+
+
+================================================================================
+FILE: src\components\ProfileCard.jsx
+================================================================================
+
+import React from "react";
+
+const TagSection = ({ label, items, type }) => {
+  if (!items || items.length === 0) return null;
+  return (
+    <div className="tag-group">
+      <div className="tag-group-label">{label}</div>
+      <div className="tag-list">
+        {items.map((item, i) => (
+          <span key={i} className={`tag-chip ${type || 'default'}`}>
+            {item}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+const DetailField = ({ label, value }) => {
+  if (!value) return null;
+  return (
+    <div className="detail-row">
+      <span className="detail-label">{label}</span>
+      <span className="detail-value">{value}</span>
+    </div>
+  );
+};
+
+function isProfileEmpty(profile) {
+  if (!profile) return true;
+  const { name, age, grade, location, interests, hobbies, preferred_subjects, strengths, personality_traits, work_style_preferences, values, dream_jobs_mentioned, learning_style } = profile;
+  const hasScalar = name || age || grade || location || learning_style;
+  const hasArray = [interests, hobbies, preferred_subjects, strengths, personality_traits, work_style_preferences, values, dream_jobs_mentioned].some((arr) => arr && arr.length > 0);
+  return !hasScalar && !hasArray;
+}
+
+const ProfileCard = ({ profile }) => {
+  if (!profile || isProfileEmpty(profile)) {
+    return (
+      <div className="profile-empty">
+        <div className="profile-empty-icon">○</div>
+        <p className="profile-empty-text">
+          Your profile builds automatically as we chat.
+        </p>
+      </div>
+    );
+  }
+
+  const initials = profile.name
+    ? profile.name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()
+    : '?';
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '0' }}>
+      {/* Identity */}
+      {(profile.name || profile.grade || profile.age || profile.location) && (
+        <div className="profile-identity" style={{ marginBottom: '12px' }}>
+          <div className="profile-avatar">{initials}</div>
+          <div>
+            {profile.name && <div className="profile-name">{profile.name}</div>}
+            <div className="profile-meta">
+              {profile.grade && <span>{profile.grade}</span>}
+              {profile.age && <span>{profile.age} yrs</span>}
+              {profile.location && <span>{profile.location}</span>}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Scalar details */}
+      {profile.learning_style && (
+        <DetailField label="Learning" value={profile.learning_style} />
+      )}
+
+      {/* Tag sections */}
+      <div style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+        <TagSection label="Interests" items={profile.interests} type="interest" />
+        <TagSection label="Strengths" items={profile.strengths} type="strength" />
+        <TagSection label="Hobbies" items={profile.hobbies} type="default" />
+        <TagSection label="Liked Subjects" items={profile.preferred_subjects} type="work" />
+        <TagSection label="Work Style" items={profile.work_style_preferences} type="skill" />
+        <TagSection label="Values" items={profile.values} type="default" />
+        <TagSection label="Dream Jobs" items={profile.dream_jobs_mentioned} type="interest" />
+        <TagSection label="Personality" items={profile.personality_traits} type="default" />
+      </div>
+    </div>
+  );
+};
+
+export default ProfileCard;
+
+
+================================================================================
+FILE: src\components\SidePanel.jsx
+================================================================================
+
+import React, { useState } from "react";
+import ProfileCard from "./ProfileCard";
+import CareerSuggestions from "./CareerSuggestions";
+
+// ── Icons (clean SVG, no wrapper needed) ──────────────────────────────────────
+const IconUser = () => (
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+    <circle cx="12" cy="7" r="4"/>
+  </svg>
+);
+const IconStar = () => (
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+  </svg>
+);
+const IconNotes = () => (
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+    <polyline points="14 2 14 8 20 8"/>
+    <line x1="16" y1="13" x2="8" y2="13"/>
+    <line x1="16" y1="17" x2="8" y2="17"/>
+  </svg>
+);
+const IconSparkle = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M12 3L13.5 8.5L19 10L13.5 11.5L12 17L10.5 11.5L5 10L10.5 8.5L12 3Z"/>
+  </svg>
+);
+const IconChevron = ({ open }) => (
+  <svg
+    width="10" height="10" viewBox="0 0 24 24" fill="none"
+    stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"
+    style={{ transform: open ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.2s ease", flexShrink: 0 }}
+  >
+    <polyline points="6 9 12 15 18 9"/>
+  </svg>
+);
+const IconClose = () => (
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+    <line x1="18" y1="6" x2="6" y2="18"/>
+    <line x1="6" y1="6" x2="18" y2="18"/>
+  </svg>
+);
+
+// ── Section header icon container — subtle, not prominent ────────────────────
+const SectionIcon = ({ children }) => (
+  <div style={{
+    width: 18, height: 18,
+    display: "flex", alignItems: "center", justifyContent: "center",
+    color: "var(--accent)",
+    flexShrink: 0,
+    opacity: 0.9,
+  }}>
+    {children}
+  </div>
+);
+
+// ── Collapsible section with independent scroll ───────────────────────────────
+const SideSection = ({ icon, title, badge, children, defaultOpen = true, maxHeight = "300px" }) => {
+  const [open, setOpen] = useState(defaultOpen);
+
+  return (
+    <div style={{
+      background: "var(--bg-elevated)",
+      border: "1px solid var(--border-subtle)",
+      borderRadius: "var(--radius-lg)",
+      overflow: "hidden",
+      flexShrink: 0,           // CRITICAL — prevents siblings from shrinking
+    }}>
+      {/* Header */}
+      <button
+        onClick={() => setOpen(o => !o)}
+        style={{
+          width: "100%",
+          padding: "9px 12px",
+          display: "flex", alignItems: "center", gap: "8px",
+          cursor: "pointer", background: "transparent",
+          border: "none", borderBottom: open ? "1px solid var(--border-subtle)" : "none",
+          color: "var(--text-primary)", fontFamily: "var(--font-sans)",
+          textAlign: "left", userSelect: "none",
+          transition: "background 0.15s",
+        }}
+        onMouseEnter={e => e.currentTarget.style.background = "var(--bg-inset)"}
+        onMouseLeave={e => e.currentTarget.style.background = "transparent"}
+      >
+        <SectionIcon>{icon}</SectionIcon>
+        <span style={{ fontSize: 12, fontWeight: 600, flex: 1, letterSpacing: "0.1px" }}>
+          {title}
+        </span>
+        {badge != null && badge > 0 && (
+          <span style={{
+            fontSize: 10, fontWeight: 700,
+            background: "var(--accent-muted)", color: "var(--accent)",
+            padding: "2px 7px", borderRadius: "var(--radius-full)",
+            border: "1px solid var(--accent-border)", flexShrink: 0,
+          }}>
+            {badge}
+          </span>
+        )}
+        <IconChevron open={open} />
+      </button>
+
+      {/* Body — scrolls independently, doesn't push siblings */}
+      {open && (
+        <div
+          className="section-inner-scroll"
+          style={{
+            overflowY: "auto",
+            maxHeight,
+            padding: "10px 12px 12px",
+          }}
+        >
+          {children}
+        </div>
+      )}
+    </div>
+  );
+};
+
+// ── Main SidePanel ─────────────────────────────────────────────────────────────
+const SidePanel = ({
+  profile,
+  completeness,
+  careers,
+  sidebarNotes = [],
+  isOpen,
+  onToggle,
+  profileUpdating,
+  onExplore,
+  conversationId,
+}) => {
+  return (
+    <>
+      {/* ── Toggle button — ALWAYS VISIBLE regardless of open state ── */}
+      {/* Positioned at top-left of the entire app */}
+      <button
+        onClick={onToggle}
+        title={isOpen ? "Close sidebar" : "Open sidebar"}
+        style={{
+          position: "fixed",
+          top: "15px",
+          left: isOpen ? "calc(var(--sidebar-width) - 14px)" : "14px",
+          zIndex: 300,
+          width: 28, height: 28,
+          borderRadius: "50%",
+          border: "1px solid var(--border-default)",
+          background: "var(--bg-surface)",
+          color: "var(--text-secondary)",
+          cursor: "pointer",
+          display: "flex", alignItems: "center", justifyContent: "center",
+          fontSize: "14px", fontWeight: 700,
+          boxShadow: "var(--shadow-sm)",
+          transition: "left 0.35s cubic-bezier(0.4,0,0.2,1), background 0.15s, color 0.15s",
+        }}
+        onMouseEnter={e => {
+          e.currentTarget.style.background = "var(--bg-elevated)";
+          e.currentTarget.style.color = "var(--accent)";
+          e.currentTarget.style.borderColor = "var(--accent-border)";
+        }}
+        onMouseLeave={e => {
+          e.currentTarget.style.background = "var(--bg-surface)";
+          e.currentTarget.style.color = "var(--text-secondary)";
+          e.currentTarget.style.borderColor = "var(--border-default)";
+        }}
+      >
+        {isOpen ? <IconClose /> : "›"}
+      </button>
+
+      {/* ── Sidebar panel — width animated by React ── */}
+      <div
+        className="side-panel"
+        style={{
+          width: isOpen ? "var(--sidebar-width)" : "0px",
+          opacity: isOpen ? 1 : 0,
+          pointerEvents: isOpen ? "auto" : "none",
+          transition: "width 0.35s cubic-bezier(0.4,0,0.2,1), opacity 0.2s ease",
+          overflow: "hidden",
+        }}
+      >
+        {/* Brand header */}
+        <div className="side-panel-header">
+          <div className="sidebar-brand">
+            <div style={{
+              width: 28, height: 28,
+              borderRadius: "var(--radius-md)",
+              background: "var(--accent-muted)",
+              border: "1px solid var(--accent-border)",
+              display: "flex", alignItems: "center", justifyContent: "center",
+              flexShrink: 0,
+            }}>
+              <IconSparkle />
+            </div>
+            <span className="sidebar-brand-name">Ivy<span>.</span>ai</span>
+            {profileUpdating && (
+              <span className="updating-dot" title="Updating…" style={{ marginLeft: "auto" }} />
+            )}
+          </div>
+
+          {/* Progress */}
+          <div className="progress-section">
+            <div className="progress-header">
+              <span className="progress-label">Profile Complete</span>
+              <span className="progress-pct">{completeness}%</span>
+            </div>
+            <div className="progress-track">
+              <div className="progress-fill" style={{ width: `${completeness}%` }} />
+            </div>
+          </div>
+        </div>
+
+        {/* Outer scroll container */}
+        <div
+          className="side-panel-outer-scroll"
+          style={{
+            flex: 1, overflowY: "auto",
+            padding: "10px 10px 24px",
+            display: "flex", flexDirection: "column",
+            gap: "8px", minHeight: 0,
+          }}
+        >
+          {/* Profile */}
+          <SideSection icon={<IconUser />} title="Profile" defaultOpen maxHeight="320px">
+            <ProfileCard profile={profile} />
+          </SideSection>
+
+          {/* Career Matches */}
+          <SideSection
+            icon={<IconStar />}
+            title="Career Matches"
+            badge={careers?.length || 0}
+            defaultOpen={careers?.length > 0}
+            maxHeight="340px"
+          >
+            <CareerSuggestions
+              careers={careers}
+              onExplore={onExplore}
+              conversationId={conversationId}
+            />
+          </SideSection>
+
+          {/* Session Notes */}
+          {sidebarNotes.length > 0 && (
+            <SideSection
+              icon={<IconNotes />}
+              title="Session Notes"
+              badge={sidebarNotes.length}
+              defaultOpen
+              maxHeight="380px"
+            >
+              <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
+                {sidebarNotes.map((note, i) => (
+                  <div key={i} style={{
+                    fontSize: "11px", color: "var(--text-secondary)", lineHeight: 1.5,
+                    padding: "5px 8px",
+                    background: "var(--bg-surface)",
+                    border: "1px solid var(--border-subtle)",
+                    borderRadius: "var(--radius-sm)",
+                    display: "flex", gap: "6px", alignItems: "flex-start",
+                  }}>
+                    <span style={{
+                      color: "var(--accent)", fontFamily: "var(--font-mono)",
+                      fontSize: "10px", flexShrink: 0, marginTop: "1px", minWidth: "18px",
+                    }}>
+                      {String(i + 1).padStart(2, "0")}
+                    </span>
+                    <span>{note}</span>
+                  </div>
+                ))}
+              </div>
+            </SideSection>
+          )}
+        </div>
+      </div>
+    </>
+  );
+};
+
+export default SidePanel;
+
+
+================================================================================
+FILE: src\components\SopModal.jsx
+================================================================================
+
+import React, { useState } from "react";
+
+const IconX = () => (
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+    <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+  </svg>
+);
+const IconCopy = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+    <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+  </svg>
+);
+const IconCheck = () => (
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+    <polyline points="20 6 9 17 4 12"/>
+  </svg>
+);
+
+const SopModal = ({ text, tips = [], onClose }) => {
+  const [copied, setCopied] = useState(false);
+  const wordCount = text ? text.trim().split(/\s+/).length : 0;
+
+  const handleCopy = () => {
+    navigator.clipboard.writeText(text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  return (
+    <div className="overlay-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="overlay-panel sop-panel">
+        <div className="overlay-header">
+          <div>
+            <div className="overlay-title">Generated Essay</div>
+            <div className="overlay-subtitle">
+              {wordCount} words · Edit and personalise before using.
+            </div>
+          </div>
+          <button className="overlay-close" onClick={onClose}>
+            <IconX />
+          </button>
+        </div>
+
+        <div className="overlay-body">
+          {/* Essay text */}
+          <div className="sop-content-box">
+            <div className="sop-text">{text}</div>
+          </div>
+
+          {/* Personalisation tips from backend */}
+          {tips && tips.length > 0 && (
+            <div style={{
+              background: "var(--accent-muted)",
+              border: "1px solid var(--accent-border)",
+              borderRadius: "var(--radius-md)",
+              padding: "var(--space-3) var(--space-4)",
+              marginBottom: "var(--space-4)",
+            }}>
+              <div style={{
+                fontSize: "11px",
+                fontWeight: 700,
+                letterSpacing: "0.6px",
+                textTransform: "uppercase",
+                color: "var(--accent)",
+                marginBottom: "var(--space-2)",
+              }}>
+                Personalisation Tips
+              </div>
+              {tips.map((tip, i) => (
+                <div key={i} style={{
+                  fontSize: "12px",
+                  color: "var(--text-secondary)",
+                  lineHeight: 1.5,
+                  marginBottom: "4px",
+                  display: "flex",
+                  gap: "6px",
+                }}>
+                  <span style={{ color: "var(--accent)", flexShrink: 0 }}>→</span>
+                  <span>{tip}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <button className="copy-btn" onClick={handleCopy}>
+            {copied ? <IconCheck /> : <IconCopy />}
+            {copied ? "Copied to clipboard" : "Copy to clipboard"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default SopModal;
+
+
+================================================================================
+FILE: src\components\VoiceOrb.jsx
+================================================================================
+
+import React from "react";
+
+const VoiceOrb = ({
+  isActive,
+  isListening,
+  isSpeaking,
+  isProcessing,
+  isSupported,
+  onToggle,
+}) => {
+  if (!isSupported) {
+    return (
+      <div className="voice-orb-container">
+        <div className="voice-unsupported">Voice N/A</div>
+      </div>
+    );
+  }
+
+  const showAnimation = isActive && (isListening || isSpeaking || isProcessing);
+  const animSrc = "/images/Ivy_animation.gif";
+  const staticSrc = "Ivy_static.png";
+
+  const getOrbClass = () => {
+    if (!isActive) return "";
+    if (isSpeaking) return "speaking";
+    if (isListening) return "listening";
+    return "";
+  };
+
+  const getLabel = () => {
+    if (!isActive) return "Tap to speak";
+    if (isProcessing) return "Thinking…";
+    if (isSpeaking) return "Speaking…";
+    if (isListening) return "Listening…";
+    return "Ready";
+  };
+
+  return (
+    <div className="voice-orb-container">
+      <button
+        className={`voice-orb ${getOrbClass()}`}
+        onClick={onToggle}
+        aria-label={isActive ? "Stop voice" : "Start voice"}
+        title={isActive ? "Stop conversation" : "Start voice conversation"}
+      >
+        <div className="voice-orb-ring" />
+        <img
+          src={showAnimation ? animSrc : staticSrc}
+          alt="Ivy"
+        />
+      </button>
+      <span className="orb-label">{getLabel()}</span>
+    </div>
+  );
+};
+
+export default VoiceOrb;
+
+
+================================================================================
+FILE: src\hooks\useSpeechToText.js
+================================================================================
+
+import { useState, useRef, useCallback, useEffect } from "react";
+
+const useSpeechToText = ({ onFinalResult, silenceTimeout = 2500 }) => {
+  const [isListening, setIsListening] = useState(false);
+  const [currentTranscript, setCurrentTranscript] = useState("");
+  const [interimTranscript, setInterimTranscript] = useState("");
+  const [isSupported, setIsSupported] = useState(false);
+
+  const recognitionRef = useRef(null);
+  const silenceTimerRef = useRef(null);
+  const accumulatedRef = useRef("");
+  const shouldRestartRef = useRef(true);
+  const isListeningRef = useRef(false);
+
+  // Clear silence timer
+  const clearSilenceTimer = useCallback(() => {
+    if (silenceTimerRef.current) {
+      clearTimeout(silenceTimerRef.current);
+      silenceTimerRef.current = null;
+    }
+  }, []);
+
+  // Start silence timer — fires onFinalResult after pause
+  const startSilenceTimer = useCallback(() => {
+    clearSilenceTimer();
+    silenceTimerRef.current = setTimeout(() => {
+      const text = accumulatedRef.current.trim();
+      if (text && onFinalResult) {
+        onFinalResult(text);
+        accumulatedRef.current = "";
+        setCurrentTranscript("");
+        setInterimTranscript("");
+      }
+    }, silenceTimeout);
+  }, [clearSilenceTimer, onFinalResult, silenceTimeout]);
+
+  useEffect(() => {
+    const SpeechRecognition =
+      window.SpeechRecognition || window.webkitSpeechRecognition;
+
+    if (!SpeechRecognition) {
+      setIsSupported(false);
+      return;
+    }
+
+    setIsSupported(true);
+
+    const recognition = new SpeechRecognition();
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.lang = "en-US";
+    recognition.maxAlternatives = 1;
+
+    recognition.onresult = (event) => {
+      let interim = "";
+
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const result = event.results[i];
+        if (result.isFinal) {
+          const finalText = result[0].transcript.trim();
+          if (finalText) {
+            accumulatedRef.current += " " + finalText;
+            setCurrentTranscript(accumulatedRef.current.trim());
+          }
+        } else {
+          interim += result[0].transcript;
+        }
+      }
+
+      setInterimTranscript(interim);
+
+      // Reset silence timer on any speech activity
+      startSilenceTimer();
+    };
+
+    recognition.onerror = (event) => {
+      console.error("Speech error:", event.error);
+      // Restart on recoverable errors
+      if (
+        event.error === "no-speech" ||
+        event.error === "audio-capture" ||
+        event.error === "network"
+      ) {
+        // Will be restarted by onend
+      }
+    };
+
+    recognition.onend = () => {
+      // Auto-restart if we should still be listening
+      if (shouldRestartRef.current && isListeningRef.current) {
+        try {
+          setTimeout(() => {
+            if (shouldRestartRef.current && isListeningRef.current) {
+              recognition.start();
+            }
+          }, 100);
+        } catch (e) {
+          console.error("Failed to restart recognition:", e);
+        }
+      }
+    };
+
+    recognitionRef.current = recognition;
+
+    return () => {
+      shouldRestartRef.current = false;
+      clearSilenceTimer();
+      try {
+        recognition.abort();
+      } catch (e) {
+        // ignore
+      }
+    };
+  }, [startSilenceTimer, clearSilenceTimer]);
+
+  const startListening = useCallback(() => {
+    if (!recognitionRef.current) return;
+
+    shouldRestartRef.current = true;
+    isListeningRef.current = true;
+    accumulatedRef.current = "";
+    setCurrentTranscript("");
+    setInterimTranscript("");
+
+    try {
+      recognitionRef.current.start();
+      setIsListening(true);
+    } catch (e) {
+      // Already started, ignore
+      console.error("Start error:", e);
+    }
+  }, []);
+
+  const stopListening = useCallback(() => {
+    shouldRestartRef.current = false;
+    isListeningRef.current = false;
+    clearSilenceTimer();
+
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch (e) {
+        // ignore
+      }
+    }
+    setIsListening(false);
+  }, [clearSilenceTimer]);
+
+  const pauseListening = useCallback(() => {
+    shouldRestartRef.current = false;
+    clearSilenceTimer();
+
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch (e) {
+        // ignore
+      }
+    }
+    setIsListening(false);
+  }, [clearSilenceTimer]);
+
+  const resumeListening = useCallback(() => {
+    if (!recognitionRef.current) return;
+
+    shouldRestartRef.current = true;
+    isListeningRef.current = true;
+    accumulatedRef.current = "";
+    setCurrentTranscript("");
+    setInterimTranscript("");
+
+    try {
+      recognitionRef.current.start();
+      setIsListening(true);
+    } catch (e) {
+      console.error("Resume error:", e);
+    }
+  }, []);
+
+  return {
+    isListening,
+    currentTranscript,
+    interimTranscript,
+    isSupported,
+    startListening,
+    stopListening,
+    pauseListening,
+    resumeListening,
+  };
+};
+
+export default useSpeechToText;
+
+
+================================================================================
+FILE: src\hooks\useTextToSpeech.js
+================================================================================
+
+import { useState, useRef, useCallback, useEffect } from "react";
+
+const useTextToSpeech = ({ onSpeakStart, onSpeakEnd } = {}) => {
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [isSupported, setIsSupported] = useState(false);
+  const [voicesReady, setVoicesReady] = useState(false);
+  const onSpeakStartRef = useRef(onSpeakStart);
+  const onSpeakEndRef = useRef(onSpeakEnd);
+  const selectedVoiceRef = useRef(null);
+
+  useEffect(() => {
+    onSpeakStartRef.current = onSpeakStart;
+    onSpeakEndRef.current = onSpeakEnd;
+  }, [onSpeakStart, onSpeakEnd]);
+
+  // Pick the best sounding voice available
+  const selectBestVoice = useCallback(() => {
+    const voices = window.speechSynthesis.getVoices();
+    if (!voices.length) return null;
+
+    // Priority list — most natural sounding voices first
+    const preferredVoices = [
+      // Google's natural voices (Chrome)
+      "Google UK English Female",
+      "Google UK English Male",
+      "Google US English",
+      // Microsoft natural voices (Edge)
+      "Microsoft Aria Online (Natural)",
+      "Microsoft Jenny Online (Natural)",
+      "Microsoft Guy Online (Natural)",
+      "Microsoft Aria",
+      "Microsoft Jenny",
+      // Apple voices (Safari)
+      "Samantha",
+      "Karen",
+      "Daniel",
+      "Moira",
+      // Other good ones
+      "Fiona",
+      "Tessa",
+      "Veena",
+    ];
+
+    // Try exact match first
+    for (const name of preferredVoices) {
+      const found = voices.find((v) => v.name === name);
+      if (found) return found;
+    }
+
+    // Try partial match
+    for (const name of preferredVoices) {
+      const found = voices.find((v) =>
+        v.name.toLowerCase().includes(name.toLowerCase())
+      );
+      if (found) return found;
+    }
+
+    // Fallback: any English female voice (usually sounds better)
+    const englishFemale = voices.find(
+      (v) =>
+        v.lang.startsWith("en") &&
+        (v.name.toLowerCase().includes("female") ||
+          v.name.includes("Samantha") ||
+          v.name.includes("Karen") ||
+          v.name.includes("Fiona"))
+    );
+    if (englishFemale) return englishFemale;
+
+    // Fallback: any English voice
+    const anyEnglish = voices.find((v) => v.lang.startsWith("en"));
+    if (anyEnglish) return anyEnglish;
+
+    return voices[0];
+  }, []);
+
+  useEffect(() => {
+    if (!("speechSynthesis" in window)) {
+      setIsSupported(false);
+      return;
+    }
+
+    setIsSupported(true);
+
+    const loadVoices = () => {
+      const voice = selectBestVoice();
+      if (voice) {
+        selectedVoiceRef.current = voice;
+        setVoicesReady(true);
+        console.log("Selected TTS voice:", voice.name);
+      }
+    };
+
+    // Voices may load async
+    loadVoices();
+    window.speechSynthesis.onvoiceschanged = loadVoices;
+
+    return () => {
+      window.speechSynthesis?.cancel();
+      window.speechSynthesis.onvoiceschanged = null;
+    };
+  }, [selectBestVoice]);
+
+  const speak = useCallback(
+    (text) => {
+      if (!isSupported || !text) return;
+
+      window.speechSynthesis.cancel();
+
+      const utterance = new SpeechSynthesisUtterance(text);
+
+      // Natural speech settings
+      utterance.rate = 0.95; // slightly slower = more natural
+      utterance.pitch = 1.05; // slight pitch up = warmer
+      utterance.volume = 1.0;
+
+      if (selectedVoiceRef.current) {
+        utterance.voice = selectedVoiceRef.current;
+      }
+
+      utterance.onstart = () => {
+        setIsSpeaking(true);
+        onSpeakStartRef.current?.();
+      };
+
+      utterance.onend = () => {
+        setIsSpeaking(false);
+        onSpeakEndRef.current?.();
+      };
+
+      utterance.onerror = () => {
+        setIsSpeaking(false);
+        onSpeakEndRef.current?.();
+      };
+
+      window.speechSynthesis.speak(utterance);
+    },
+    [isSupported]
+  );
+
+  const stop = useCallback(() => {
+    if (isSupported) {
+      window.speechSynthesis.cancel();
+      setIsSpeaking(false);
+    }
+  }, [isSupported]);
+
+  return { isSpeaking, isSupported, voicesReady, speak, stop };
+};
+
+export default useTextToSpeech;
+
+
+================================================================================
+FILE: src\services\api.js
+================================================================================
+
+import axios from "axios";
+
+const API_BASE = process.env.REACT_APP_API_URL || "http://localhost:8000";
+
+const api = axios.create({
+  baseURL: API_BASE,
+  headers: { "Content-Type": "application/json" },
+});
+
+// ── Chat ──────────────────────────────────────────────────────────────────────
+
+export const startChat = async () => {
+  const r = await api.post("/api/chat/start");
+  return r.data;
+};
+
+export const sendMessage = async (conversationId, userMessage) => {
+  const r = await api.post("/api/chat/message", {
+    conversation_id: conversationId,
+    user_message: userMessage,
+  });
+  return r.data;
+};
+
+export const updateProfile = async (conversationId) => {
+  const r = await api.post("/api/chat/profile/update", {
+    conversation_id: conversationId,
+    user_message: "",
+  });
+  return r.data;
+};
+
+export const getProfile = async (conversationId) => {
+  const r = await api.get(`/api/chat/profile/${conversationId}`);
+  return r.data;
+};
+
+export const analyzeChat = async (conversationId) => {
+  const r = await api.post("/api/chat/analyze", {
+    conversation_id: conversationId,
+    user_message: "",
+  });
+  return r.data;
+};
+
+// ── Career ────────────────────────────────────────────────────────────────────
+
+export const exploreCareer = async (careerPath) => {
+  const r = await api.post("/api/career/explore", { career_path: careerPath });
+  return r.data;
+};
+
+export const generateSop = async (conversationId, targetProgram = null, wordLimit = 500) => {
+  const r = await api.post("/api/career/generate-sop", {
+    conversation_id: conversationId,
+    target_program: targetProgram,
+    word_limit: wordLimit,
+  });
+  return r.data;
+};
+
+export const downloadReport = async (conversationId) => {
+  const r = await api.post(
+    "/api/career/download-report",
+    { conversation_id: conversationId },
+    { responseType: "blob" }
+  );
+  const url = window.URL.createObjectURL(new Blob([r.data]));
+  const link = document.createElement("a");
+  link.href = url;
+  link.setAttribute("download", "My_Career_Report.pdf");
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(url);
+};
+
+// ── Jobs ──────────────────────────────────────────────────────────────────────
+
+export const searchJobs = async (query, location = null, employmentType = null, datePosted = "month") => {
+  const r = await api.post("/api/jobs/search", {
+    query,
+    location,
+    employment_type: employmentType,
+    date_posted: datePosted,
+  });
+  return r.data; // { results: [], total: int, query: string }
+};
+
+// ── History ───────────────────────────────────────────────────────────────────
+
+export const listSessions = async () => {
+  const r = await api.get("/api/history/sessions");
+  return r.data; // { sessions: [], total: int }
+};
+
+export const getTranscript = async (conversationId) => {
+  const r = await api.get(`/api/history/sessions/${conversationId}/transcript`);
+  return r.data;
+};
+
+export const deleteSession = async (conversationId) => {
+  const r = await api.delete(`/api/history/sessions/${conversationId}`);
+  return r.data;
+};
+
+// ── Analytics ─────────────────────────────────────────────────────────────────
+
+export const getSessionAnalytics = async (conversationId) => {
+  const r = await api.get(`/api/analytics/${conversationId}`);
+  return r.data;
+};
+
+export const getGlobalStats = async () => {
+  const r = await api.get("/api/analytics/");
+  return r.data;
+};
+
+export default api;
+

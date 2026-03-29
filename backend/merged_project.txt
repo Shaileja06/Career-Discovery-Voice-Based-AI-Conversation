@@ -1,0 +1,2798 @@
+
+================================================================================
+FILE: gitingest.py
+================================================================================
+
+import os
+
+# ----------------------------
+# CONFIGURATION
+# ----------------------------
+PROJECT_PATH = "."  # <-- change this
+OUTPUT_FILE = "merged_project.txt"
+
+# Only include these extensions
+ALLOWED_EXTENSIONS = {".py", ".jsx", ".js", ".html", ".css"}
+
+# Ignore these folders
+IGNORE_FOLDERS = {
+    "node_modules",
+    "__pycache__",
+    ".git",
+    "venv",
+    "env",
+    "dist",
+    "build"
+}
+
+
+# ----------------------------
+# Merge Logic
+# ----------------------------
+def should_ignore(path):
+    for folder in IGNORE_FOLDERS:
+        if folder in path.split(os.sep):
+            return True
+    return False
+
+
+def merge_project(project_path, output_file):
+    with open(output_file, "w", encoding="utf-8") as outfile:
+
+        for root, dirs, files in os.walk(project_path):
+            # Remove ignored directories
+            dirs[:] = [d for d in dirs if d not in IGNORE_FOLDERS]
+
+            for file in files:
+                file_ext = os.path.splitext(file)[1]
+
+                if file_ext in ALLOWED_EXTENSIONS:
+                    full_path = os.path.join(root, file)
+
+                    if should_ignore(full_path):
+                        continue
+
+                    relative_path = os.path.relpath(full_path, project_path)
+
+                    outfile.write("\n")
+                    outfile.write("=" * 80 + "\n")
+                    outfile.write(f"FILE: {relative_path}\n")
+                    outfile.write("=" * 80 + "\n\n")
+
+                    try:
+                        with open(full_path, "r", encoding="utf-8") as infile:
+                            content = infile.read()
+                            outfile.write(content)
+                            outfile.write("\n\n")
+                    except Exception as e:
+                        outfile.write(f"[Could not read file: {e}]\n\n")
+
+    print(f"\n✅ Merged project saved to: {output_file}")
+
+
+# ----------------------------
+# RUN
+# ----------------------------
+if __name__ == "__main__":
+    merge_project(PROJECT_PATH, OUTPUT_FILE)
+
+
+
+================================================================================
+FILE: main.py
+================================================================================
+
+import uvicorn
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from routers import chat, explore, jobs, history, analytics
+from dotenv import load_dotenv
+
+load_dotenv()
+
+app = FastAPI(
+    title="Career Discovery AI",
+    description="AI-driven career guidance — voice, profiling, jobs, analytics",
+    version="2.0.0",
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(chat.router)
+app.include_router(explore.router)
+app.include_router(jobs.router)
+app.include_router(history.router)
+app.include_router(analytics.router)
+
+
+@app.get("/")
+def health_check():
+    return {"status": "running", "version": "2.0.0"}
+
+
+if __name__ == "__main__":
+    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
+
+
+================================================================================
+FILE: routers\analytics.py
+================================================================================
+
+"""
+routers/analytics.py — Per-session engagement analytics
+"""
+
+from fastapi import APIRouter, HTTPException
+from schemas.api_models import SessionAnalytics
+from services.conversation_store import ConversationStore
+
+router = APIRouter(prefix="/api/analytics", tags=["Analytics"])
+store = ConversationStore()
+
+
+@router.get("/{conversation_id}", response_model=SessionAnalytics)
+def get_session_analytics(conversation_id: str):
+    """
+    Returns engagement analytics for a session:
+    - Turn counts per stage
+    - Profile completeness growth over time
+    - Total careers discovered, notes generated
+    - Session duration
+    """
+    session = store.get_session(conversation_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    data = store.get_analytics(conversation_id)
+    return SessionAnalytics(**data)
+
+
+@router.get("/")
+def get_global_stats():
+    """Aggregate stats across all active sessions."""
+    sessions = store.list_sessions()
+    if not sessions:
+        return {"total_sessions": 0, "avg_completeness": 0, "avg_turns": 0}
+
+    avg_comp = sum(s["completeness_pct"] for s in sessions) / len(sessions)
+    avg_turns = sum(s["message_count"] for s in sessions) / len(sessions)
+    stages = {}
+    for s in sessions:
+        stage = s.get("stage", "onboarding")
+        stages[stage] = stages.get(stage, 0) + 1
+
+    return {
+        "total_sessions": len(sessions),
+        "avg_completeness": round(avg_comp, 1),
+        "avg_turns": round(avg_turns, 1),
+        "sessions_by_stage": stages,
+    }
+
+
+================================================================================
+FILE: routers\chat.py
+================================================================================
+
+"""
+routers/chat.py — Enhanced chat endpoints
+"""
+
+from fastapi import APIRouter, HTTPException
+from schemas.api_models import (
+    StartChatResponse, ChatRequest, ChatResponse,
+    AnalysisResponse, ProfileResponse,
+)
+from schemas.profile_models import LiveProfileData, CareerSuggestion
+from services.conversation_store import ConversationStore
+from services.gemini_service import GeminiService
+
+router = APIRouter(prefix="/api/chat", tags=["Chat"])
+
+store = ConversationStore()
+ai = GeminiService()
+
+
+def _sanitize_profile(profile: dict) -> dict:
+    """
+    Ensures all list fields contain only strings (not dicts).
+    Prevents Pydantic ValidationError when LLM puts message objects into raw_signals.
+    """
+    STRING_LIST_FIELDS = [
+        "interests", "hobbies", "extracurriculars",
+        "preferred_subjects", "disliked_subjects", "academic_strengths",
+        "strengths", "weaknesses", "personality_traits",
+        "work_style_preferences", "work_environment", "values",
+        "motivated_by", "avoid_if_possible", "dream_jobs_mentioned",
+        "role_models", "raw_signals",
+    ]
+    cleaned = dict(profile)
+    for field in STRING_LIST_FIELDS:
+        raw = cleaned.get(field)
+        if not isinstance(raw, list):
+            continue
+        safe = []
+        for item in raw:
+            if isinstance(item, str) and item.strip():
+                safe.append(item.strip())
+            elif isinstance(item, dict):
+                # Extract text from common dict shapes the LLM returns
+                text = (
+                    item.get("content")
+                    or item.get("text")
+                    or item.get("signal")
+                    or item.get("value")
+                    or (item.get("parts", [""])[0] if isinstance(item.get("parts"), list) else None)
+                )
+                if isinstance(text, str) and text.strip():
+                    safe.append(text.strip()[:150])
+        cleaned[field] = safe
+    return cleaned
+
+
+@router.post("/start", response_model=StartChatResponse)
+async def start_chat():
+    conv_id = store.create_session()
+
+    greeting = (
+        "Hi! I'm Ivy, your personal career guide 👋 "
+        "I'll ask you a few questions to help uncover career paths that truly fit you — "
+        "no right or wrong answers here! To start: what's your name and what grade are you in?"
+    )
+
+    store.add_message(conv_id, "model", greeting)
+    store.add_sidebar_note(conv_id, "Session started")
+
+    return StartChatResponse(
+        conversation_id=conv_id,
+        message=greeting,
+        stage="onboarding",
+    )
+
+
+@router.post("/message", response_model=ChatResponse)
+async def send_message(request: ChatRequest):
+    session = store.get_session(request.conversation_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+
+    store.add_message(request.conversation_id, "user", request.user_message)
+
+    agent_output = await ai.generate_counselor_response(
+        history=session["history"],
+        current_state=session["state"],
+    )
+
+    store.update_state(request.conversation_id, agent_output.updated_state.dict())
+    store.add_message(request.conversation_id, "model", agent_output.reply_to_user)
+
+    # Persist sidebar note if the AI generated one
+    if agent_output.sidebar_note:
+        store.add_sidebar_note(request.conversation_id, agent_output.sidebar_note)
+
+    turn = session["turn_count"]
+    status = "ready_for_analysis" if agent_output.updated_state.is_sufficient else "active"
+    stage = agent_output.updated_state.current_phase
+
+    return ChatResponse(
+        reply=agent_output.reply_to_user,
+        status=status,
+        stage=stage,
+        profile_update_required=agent_output.profile_update_required,
+        turn_number=turn,
+    )
+
+
+@router.post("/profile/update", response_model=ProfileResponse)
+async def update_profile(request: ChatRequest):
+    session = store.get_session(request.conversation_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+
+    existing_profile = store.get_profile(request.conversation_id)
+
+    # Extract new signals + career suggestions
+    patch = await ai.extract_profile_patch(
+        history=session["history"],
+        existing_profile=existing_profile,
+    )
+
+    # Sidebar notes extracted by the profile extractor
+    extracted_notes = patch.pop("sidebar_notes", [])
+    for note in extracted_notes:
+        store.add_sidebar_note(request.conversation_id, note)
+
+    store.update_profile(request.conversation_id, patch)
+
+    updated_profile = store.get_profile(request.conversation_id)
+    completeness = store.get_profile_completeness(request.conversation_id)
+    top_careers = store.get_top_career_suggestions(request.conversation_id, limit=5)
+    sidebar_notes = store.get_sidebar_notes(request.conversation_id)
+
+    career_models = []
+    for c in top_careers:
+        try:
+            career_models.append(CareerSuggestion(**c))
+        except Exception:
+            pass
+
+    return ProfileResponse(
+        conversation_id=request.conversation_id,
+        profile=LiveProfileData(**_sanitize_profile(updated_profile)),
+        completeness_pct=completeness,
+        top_career_paths=career_models,
+        sidebar_notes=sidebar_notes,
+    )
+
+
+@router.get("/profile/{conversation_id}", response_model=ProfileResponse)
+async def get_profile(conversation_id: str):
+    session = store.get_session(conversation_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+
+    profile = store.get_profile(conversation_id)
+    completeness = store.get_profile_completeness(conversation_id)
+    top_careers = store.get_top_career_suggestions(conversation_id, limit=5)
+    sidebar_notes = store.get_sidebar_notes(conversation_id)
+
+    career_models = []
+    for c in top_careers:
+        try:
+            career_models.append(CareerSuggestion(**c))
+        except Exception:
+            pass
+
+    return ProfileResponse(
+        conversation_id=conversation_id,
+        profile=LiveProfileData(**_sanitize_profile(profile)),
+        completeness_pct=completeness,
+        top_career_paths=career_models,
+        sidebar_notes=sidebar_notes,
+    )
+
+
+@router.post("/analyze", response_model=AnalysisResponse)
+async def analyze_chat(request: ChatRequest):
+    session = store.get_session(request.conversation_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+
+    transcript = store.get_transcript_text(request.conversation_id)
+    return await ai.analyze_transcript(transcript)
+
+
+================================================================================
+FILE: routers\explore.py
+================================================================================
+
+"""
+routers/explore.py — Career exploration, SOP, PDF report, career detail
+"""
+
+import io
+from fastapi import APIRouter, HTTPException
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
+from typing import Optional
+from schemas.api_models import (
+    ExploreRequest, ExploreResponse,
+    SopRequest, SopResponse,
+    ReportRequest,
+)
+from services.conversation_store import ConversationStore
+from services.gemini_service import GeminiService
+from services.report_service import ReportService
+from services.search_service import SearchService
+
+router = APIRouter(prefix="/api/career", tags=["Career"])
+
+ai = GeminiService()
+search_service = SearchService()
+store = ConversationStore()
+report_service = ReportService()
+
+
+# ── Helpers ────────────────────────────────────────────────────────────────────
+
+def _format_resources_list(value) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    out = []
+    for item in value:
+        if isinstance(item, str):
+            out.append(item)
+        elif isinstance(item, dict):
+            name = item.get("name") or item.get("title", "")
+            url  = item.get("url")  or item.get("link", "")
+            desc = item.get("description", "")
+            if name and url:
+                out.append(f"{name}: {url}")
+            elif name and desc:
+                out.append(f"{name} — {desc}")
+            elif name:
+                out.append(name)
+    return out
+
+
+def _format_guide(raw) -> str:
+    if isinstance(raw, str):
+        return raw
+    if not isinstance(raw, list):
+        return ""
+    md = ""
+    for i, item in enumerate(raw):
+        if isinstance(item, dict):
+            title = item.get("title") or item.get("step_name") or f"Step {i + 1}"
+            desc  = item.get("description") or item.get("details", "")
+            steps = item.get("actionable_steps") or item.get("sub_steps") or []
+            md += f"### {title}\n"
+            if desc:
+                md += f"{desc}\n\n"
+            for s in steps:
+                md += f"- {s}\n"
+            md += "\n"
+        else:
+            md += f"- {item}\n"
+    return md
+
+
+def _format_trends(raw) -> str:
+    if isinstance(raw, str):
+        return raw
+    if not isinstance(raw, list):
+        return ""
+    md = ""
+    for item in raw:
+        if isinstance(item, dict):
+            trend = item.get("trend") or item.get("title", "")
+            desc  = item.get("description", "")
+            if trend:
+                md += f"**• {trend}**\n"
+            if desc:
+                md += f"  {desc}\n\n"
+        else:
+            md += f"• {item}\n"
+    return md
+
+
+# ── Schemas ────────────────────────────────────────────────────────────────────
+
+class CareerDetailRequest(BaseModel):
+    career_path: str
+    conversation_id: Optional[str] = None   # to personalise with student profile
+
+
+# ── Endpoints ──────────────────────────────────────────────────────────────────
+
+@router.post("/explore", response_model=ExploreResponse)
+async def explore_career_path(request: ExploreRequest):
+    web_context = search_service.search_career_resources(request.career_path)
+    raw = await ai.explore_career(request.career_path, web_context)
+
+    raw_guide     = raw.get("preparation_guide", "")
+    raw_resources = raw.get("resources", [])
+    raw_trends    = raw.get("current_trends", "")
+
+    extra_resources = []
+    if isinstance(raw_guide, dict) and "beginner_resources" in raw_guide:
+        extra_resources = raw_guide.pop("beginner_resources", [])
+        raw_guide = raw_guide.get("immediate_actionable_steps", raw_guide)
+
+    return ExploreResponse(
+        career_path=request.career_path,
+        cluster=raw.get("cluster"),
+        preparation_guide=_format_guide(raw_guide),
+        resources=_format_resources_list(raw_resources + extra_resources),
+        current_trends=_format_trends(raw_trends),
+        salary_range=raw.get("salary_range"),
+        top_skills_required=raw.get("top_skills_required", []),
+        related_paths=raw.get("related_paths", []),
+        application_hints=raw.get("application_hints", []),
+    )
+
+
+@router.post("/detail")
+async def career_detail(request: CareerDetailRequest):
+    """
+    Rich, personalised career breakdown — shown when clicking a career card.
+    Includes day-in-life, education path, internship opportunities, resources.
+    """
+    student_profile = {}
+    if request.conversation_id:
+        session = store.get_session(request.conversation_id)
+        if session:
+            student_profile = session.get("profile", {})
+
+    data = await ai.get_career_detail(request.career_path, student_profile)
+    return data
+
+
+@router.post("/generate-sop", response_model=SopResponse)
+async def generate_sop(request: SopRequest):
+    session = store.get_session(request.conversation_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+
+    profile = session.get("profile")
+    if not profile:
+        raise HTTPException(status_code=400, detail="Profile is empty — chat more first.")
+
+    data = await ai.generate_sop(
+        profile=profile,
+        target_program=request.target_program or "a competitive university program",
+        word_limit=request.word_limit,
+    )
+    return SopResponse(
+        sop_text=data.get("sop_text", ""),
+        word_count=data.get("word_count", 0),
+        tips=data.get("tips", []),
+    )
+
+
+@router.post("/download-report")
+async def download_report(request: ReportRequest):
+    session = store.get_session(request.conversation_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+
+    profile = session.get("profile")
+    history = session.get("history", [])
+    if not profile:
+        raise HTTPException(status_code=400, detail="Profile data is missing.")
+
+    report_content = await ai.generate_pdf_content(profile, history)
+    if "error" in report_content:
+        raise HTTPException(status_code=500, detail=report_content["error"])
+
+    pdf_bytes = report_service.generate_pdf(profile, report_content)
+    buffer    = io.BytesIO(pdf_bytes)
+    name      = report_content.get("student_name", "Student").replace(" ", "_")
+    return StreamingResponse(
+        buffer,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="Career_Report_{name}.pdf"'},
+    )
+
+
+================================================================================
+FILE: routers\history.py
+================================================================================
+
+"""
+routers/history.py — Session history: list all sessions, replay transcript
+"""
+
+from fastapi import APIRouter, HTTPException
+from schemas.api_models import HistoryListResponse, SessionSummary
+from services.conversation_store import ConversationStore
+
+router = APIRouter(prefix="/api/history", tags=["History"])
+store = ConversationStore()
+
+
+@router.get("/sessions", response_model=HistoryListResponse)
+def list_sessions():
+    """Return all live sessions (newest first)."""
+    sessions = store.list_sessions()
+    return HistoryListResponse(
+        sessions=[SessionSummary(**s) for s in sessions],
+        total=len(sessions),
+    )
+
+
+@router.get("/sessions/{conversation_id}/transcript")
+def get_transcript(conversation_id: str):
+    """Return full message transcript for a session."""
+    session = store.get_session(conversation_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    transcript = store.get_transcript_text(conversation_id)
+    sidebar_notes = store.get_sidebar_notes(conversation_id)
+    profile = store.get_profile(conversation_id)
+    completeness = store.get_profile_completeness(conversation_id)
+
+    return {
+        "conversation_id": conversation_id,
+        "transcript": transcript,
+        "sidebar_notes": sidebar_notes,
+        "profile_completeness": completeness,
+        "student_name": profile.get("name"),
+        "stage": session.get("stage", "onboarding"),
+        "turn_count": session.get("turn_count", 0),
+    }
+
+
+@router.delete("/sessions/{conversation_id}")
+def clear_session(conversation_id: str):
+    """Clear a specific session (for privacy / reset)."""
+    from services.conversation_store import sessions
+    if conversation_id not in sessions:
+        raise HTTPException(status_code=404, detail="Session not found")
+    del sessions[conversation_id]
+    return {"deleted": conversation_id}
+
+
+================================================================================
+FILE: routers\jobs.py
+================================================================================
+
+"""
+routers/jobs.py — Job & internship finder for high school students
+Uses JSearch API (real listings) with Gemini fallback.
+Adds student-specific search modes: internships, shadowing, competitions.
+"""
+
+import os
+import httpx
+from fastapi import APIRouter
+from pydantic import BaseModel
+from typing import Optional, List
+from schemas.api_models import JobSearchRequest, JobSearchResponse, JobResult
+from services.gemini_service import GeminiService
+
+router = APIRouter(prefix="/api/jobs", tags=["Jobs"])
+ai = GeminiService()
+
+JSEARCH_KEY = os.getenv("JSEARCH_API_KEY", "")
+JSEARCH_URL = "https://jsearch.p.rapidapi.com/search"
+
+
+# ── Helpers ────────────────────────────────────────────────────────────────────
+
+def _format_salary(job: dict) -> Optional[str]:
+    lo = job.get("job_min_salary")
+    hi = job.get("job_max_salary")
+    currency = job.get("job_salary_currency", "USD")
+    period   = job.get("job_salary_period", "YEAR")
+    if lo and hi:
+        return f"{currency} {int(lo):,} – {int(hi):,} / {period.lower()}"
+    if lo:
+        return f"{currency} {int(lo):,}+ / {period.lower()}"
+    return None
+
+
+async def _fetch_jsearch(query: str, location: str, employment_type: str, date_posted: str) -> List[JobResult]:
+    params = {
+        "query": f"{query} {location}".strip(),
+        "num_pages": "1",
+        "date_posted": date_posted or "month",
+    }
+    if employment_type:
+        params["employment_types"] = employment_type
+
+    headers = {
+        "X-RapidAPI-Key": JSEARCH_KEY,
+        "X-RapidAPI-Host": "jsearch.p.rapidapi.com",
+    }
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        r = await client.get(JSEARCH_URL, params=params, headers=headers)
+        r.raise_for_status()
+        data = r.json()
+
+    results = []
+    for job in data.get("data", [])[:10]:
+        results.append(JobResult(
+            title=job.get("job_title", ""),
+            company=job.get("employer_name", ""),
+            location=job.get("job_city") or job.get("job_country") or "Remote",
+            employment_type=job.get("job_employment_type"),
+            salary=_format_salary(job),
+            description=(job.get("job_description") or "")[:300].strip() + "…",
+            apply_link=job.get("job_apply_link") or job.get("job_google_link") or "#",
+            posted=job.get("job_posted_at_datetime_utc", "")[:10] or None,
+            source="JSearch",
+        ))
+    return results
+
+
+# ── Student opportunity types ─────────────────────────────────────────────────
+
+class StudentOpportunityRequest(BaseModel):
+    career_field: str
+    location: Optional[str] = None
+    opportunity_type: str = "internship"  # internship | shadowing | competition | volunteer | course
+
+
+class StudentOpportunity(BaseModel):
+    title: str
+    organisation: str
+    type: str
+    location: str
+    eligibility: str
+    description: str
+    apply_link: str
+    deadline: Optional[str] = None
+    paid: Optional[bool] = None
+
+
+class StudentOpportunityResponse(BaseModel):
+    opportunities: List[StudentOpportunity]
+    total: int
+    career_field: str
+    opportunity_type: str
+
+
+# ── Endpoints ──────────────────────────────────────────────────────────────────
+
+@router.post("/search", response_model=JobSearchResponse)
+async def search_jobs(request: JobSearchRequest):
+    """
+    Real job listings via JSearch. Falls back to AI samples.
+    For high school students, recommend using /opportunities for internships.
+    """
+    jobs: List[JobResult] = []
+
+    if JSEARCH_KEY:
+        try:
+            jobs = await _fetch_jsearch(
+                query=request.query,
+                location=request.location or "",
+                employment_type=request.employment_type or "",
+                date_posted=request.date_posted or "month",
+            )
+        except Exception as e:
+            print(f"[JSearch error] {e}")
+
+    if not jobs:
+        raw = await ai.generate_sample_jobs(
+            career=request.query,
+            location=request.location or "Remote",
+        )
+        for item in raw:
+            if isinstance(item, dict):
+                try:
+                    jobs.append(JobResult(**item))
+                except Exception:
+                    pass
+
+    return JobSearchResponse(results=jobs, total=len(jobs), query=request.query)
+
+
+@router.get("/search", response_model=JobSearchResponse)
+async def search_jobs_get(
+    query: str, location: str = "", employment_type: str = "", date_posted: str = "month"
+):
+    return await search_jobs(JobSearchRequest(
+        query=query, location=location or None,
+        employment_type=employment_type or None, date_posted=date_posted,
+    ))
+
+
+@router.post("/opportunities", response_model=StudentOpportunityResponse)
+async def student_opportunities(request: StudentOpportunityRequest):
+    """
+    High-school-focused opportunity finder.
+    Generates internships, job shadowing, competitions, volunteer roles,
+    and online courses relevant to the chosen career field.
+    Tailored for students aged 14-18.
+    """
+    type_context = {
+        "internship":   "paid or unpaid summer internships for high school students aged 16-18",
+        "shadowing":    "job shadowing and work experience programmes for high school students",
+        "competition":  "student competitions, olympiads, hackathons relevant to this field",
+        "volunteer":    "volunteer roles and community projects in this field for teens",
+        "course":       "free or affordable online courses, certifications, bootcamps for high schoolers",
+    }.get(request.opportunity_type, "opportunities for high school students")
+
+    location_ctx = request.location or "worldwide / online"
+
+    prompt = f"""
+You are a high school career advisor. Generate 6 realistic opportunities for a high school student (age 14-18) interested in {request.career_field}.
+
+Opportunity type: {type_context}
+Location preference: {location_ctx}
+
+Return strict JSON array:
+[
+  {{
+    "title": "Opportunity title",
+    "organisation": "Organisation or company name",
+    "type": "{request.opportunity_type}",
+    "location": "City/Country or Online/Remote",
+    "eligibility": "Age/grade requirements (e.g. 'Grades 10-12, age 15+')",
+    "description": "2-3 sentence description of what the student will do and learn",
+    "apply_link": "https://... (real URL if known, else a relevant search URL)",
+    "deadline": "Rolling / Specific month / null",
+    "paid": true or false or null
+  }}
+]
+
+Focus on REAL, well-known programmes where possible (e.g. Google STEP, NASA Internships, Khan Academy, Coursera, etc.).
+For competitions: mention actual olympiad names, hackathons, STEM fairs.
+"""
+
+    try:
+        response = ai.model.generate_content(
+            prompt,
+            generation_config={
+                "response_mime_type": "application/json",
+                "max_output_tokens": 1000,
+            },
+        )
+        raw = ai._parse_json(response.text)
+        opps = []
+        for item in raw:
+            if isinstance(item, dict):
+                try:
+                    opps.append(StudentOpportunity(**item))
+                except Exception:
+                    pass
+    except Exception as e:
+        print(f"[Opportunities error] {e}")
+        opps = []
+
+    return StudentOpportunityResponse(
+        opportunities=opps,
+        total=len(opps),
+        career_field=request.career_field,
+        opportunity_type=request.opportunity_type,
+    )
+
+
+@router.get("/opportunity-types")
+def get_opportunity_types():
+    """Returns available opportunity types for the frontend dropdown."""
+    return {
+        "types": [
+            {"id": "internship",  "label": "Internships",         "emoji": "💼"},
+            {"id": "shadowing",   "label": "Job Shadowing",        "emoji": "👁️"},
+            {"id": "competition", "label": "Competitions",         "emoji": "🏆"},
+            {"id": "volunteer",   "label": "Volunteer Roles",      "emoji": "🤝"},
+            {"id": "course",      "label": "Courses & Bootcamps",  "emoji": "📚"},
+        ]
+    }
+
+
+================================================================================
+FILE: schemas\api_models.py
+================================================================================
+
+from pydantic import BaseModel
+from typing import List, Dict, Optional, Any
+from schemas.profile_models import LiveProfileData, CareerSuggestion
+
+
+# ── Chat Flow ──────────────────────────────────────────────────────────────────
+
+class StartChatResponse(BaseModel):
+    conversation_id: str
+    message: str
+    stage: str = "onboarding"
+
+
+class ChatRequest(BaseModel):
+    conversation_id: str
+    user_message: str = ""
+
+
+class ChatResponse(BaseModel):
+    reply: str
+    status: str                      # active | ready_for_analysis | complete
+    stage: str = "onboarding"
+    profile_update_required: bool
+    turn_number: int = 0
+
+
+# ── Profile ────────────────────────────────────────────────────────────────────
+
+class ProfileResponse(BaseModel):
+    conversation_id: str
+    profile: LiveProfileData
+    completeness_pct: int
+    top_career_paths: List[CareerSuggestion]
+    sidebar_notes: List[str] = []    # ← NEW: live session notes
+
+
+# ── Final Analysis Dashboard ───────────────────────────────────────────────────
+
+class CareerRecommendation(BaseModel):
+    career_path: str
+    confidence_score: int
+    why_this_fits: List[str]
+    required_skills: List[str]
+    next_steps: List[str]
+    application_hints: List[str] = []   # ← NEW: SOP / essay readiness hints
+
+
+class StudentProfile(BaseModel):
+    name: Optional[str] = ""
+    education_level: Optional[str] = ""
+    board: Optional[str] = ""           # ← NEW: CBSE / IB / IGCSE
+    country: Optional[str] = ""
+    interests: List[str] = []
+    hobbies: List[str] = []
+    preferred_subjects: List[str] = []
+
+
+class InferredTraits(BaseModel):
+    strengths: List[str] = []
+    work_preferences: List[str] = []
+    learning_style: Optional[str] = ""
+    personality_traits: List[str] = []  # ← NEW
+
+
+class AnalysisResponse(BaseModel):
+    student_profile: StudentProfile
+    inferred_traits: InferredTraits
+    career_recommendations: List[CareerRecommendation]
+
+
+# ── Career Exploration ─────────────────────────────────────────────────────────
+
+class ExploreRequest(BaseModel):
+    career_path: str
+
+
+class Resource(BaseModel):
+    name: str
+    url: Optional[str] = None
+    description: Optional[str] = None
+
+
+class ExploreResponse(BaseModel):
+    career_path: str
+    cluster: Optional[str] = None
+    preparation_guide: str
+    resources: List[str]
+    current_trends: str
+    salary_range: Optional[str] = None          # ← NEW
+    top_skills_required: List[str] = []         # ← NEW
+    related_paths: List[str] = []               # ← NEW
+    application_hints: List[str] = []           # ← NEW
+
+
+# ── SOP / Essay ────────────────────────────────────────────────────────────────
+
+class SopRequest(BaseModel):
+    conversation_id: str
+    target_program: Optional[str] = None        # ← NEW: tailor to a specific program
+    word_limit: int = 500
+
+
+class SopResponse(BaseModel):
+    sop_text: str
+    word_count: int = 0                          # ← NEW
+    tips: List[str] = []                         # ← NEW: personalisation hints
+
+
+# ── PDF Report ─────────────────────────────────────────────────────────────────
+
+class ReportRequest(BaseModel):
+    conversation_id: str
+
+
+# ── Job Search ─────────────────────────────────────────────────────────────────
+
+class JobSearchRequest(BaseModel):
+    query: str
+    location: Optional[str] = None
+    employment_type: Optional[str] = None       # FULLTIME | PARTTIME | INTERN
+    date_posted: Optional[str] = "month"        # today | 3days | week | month
+
+
+class JobResult(BaseModel):
+    title: str
+    company: str
+    location: str
+    employment_type: Optional[str] = None
+    salary: Optional[str] = None
+    description: str
+    apply_link: str
+    posted: Optional[str] = None
+    source: str = "JSearch"
+
+
+class JobSearchResponse(BaseModel):
+    results: List[JobResult]
+    total: int
+    query: str
+
+
+# ── Session History ────────────────────────────────────────────────────────────
+
+class SessionSummary(BaseModel):
+    conversation_id: str
+    student_name: Optional[str] = None
+    grade: Optional[str] = None
+    completeness_pct: int
+    top_career: Optional[str] = None
+    message_count: int
+    stage: str
+    created_at: float
+    last_active: float
+
+
+class HistoryListResponse(BaseModel):
+    sessions: List[SessionSummary]
+    total: int
+
+
+# ── Analytics ──────────────────────────────────────────────────────────────────
+
+class SessionAnalytics(BaseModel):
+    conversation_id: str
+    total_turns: int
+    stage: str
+    stage_turn_counts: Dict[str, int]
+    completeness_history: List[int]
+    top_career: Optional[str]
+    total_careers_discovered: int
+    sidebar_notes_count: int
+    session_duration_seconds: int
+    message_count: int
+
+
+================================================================================
+FILE: schemas\profile_models.py
+================================================================================
+
+from pydantic import BaseModel, Field
+from typing import List, Optional, Dict
+
+
+class ConversationState(BaseModel):
+    covered_dimensions: Dict[str, bool] = Field(
+        default={
+            "identity": False,      # name, grade, board, country
+            "interests": False,
+            "subjects": False,
+            "hobbies": False,
+            "strengths": False,
+            "work_style": False,
+            "personality": False,
+            "constraints": False,   # indoor/outdoor, travel, team/solo
+            "values": False,
+        }
+    )
+    confidence_levels: Dict[str, float] = Field(
+        default={
+            "interests": 0.0,
+            "strengths": 0.0,
+            "work_style": 0.0,
+            "career_fit": 0.0,
+        }
+    )
+    next_conversational_goal: str = "introduction"
+    current_phase: str = "discovery"        # discovery | recommendation | refinement | done
+    is_sufficient: bool = False
+    turns_without_new_info: int = 0
+
+
+class AgentReasoning(BaseModel):
+    """Hidden output from the LLM to manage conversation state."""
+    updated_state: ConversationState
+    internal_thought: str
+    reply_to_user: str
+    profile_update_required: bool = False
+    sidebar_note: Optional[str] = None     # ← NEW: note to add to side panel
+
+
+class CareerSuggestion(BaseModel):
+    career_path: str
+    match_score: float = 0.0
+    supporting_signals: List[str] = []
+    confidence: str = "low"                # low | medium | high
+    cluster: Optional[str] = None         # ← NEW: Engineering | Design | Healthcare …
+    scenario_question: Optional[str] = None  # ← NEW: probing scenario for refinement
+    first_suggested_at_turn: int = 0
+    last_updated_at_turn: int = 0
+
+
+class LiveProfileData(BaseModel):
+    """Incrementally built candidate profile."""
+    # Identity
+    name: Optional[str] = None
+    age: Optional[int] = None
+    grade: Optional[str] = None
+    board: Optional[str] = None            # ← NEW: CBSE | IGCSE | IB | A-Level
+    country: Optional[str] = None         # ← NEW
+    location: Optional[str] = None
+
+    # Academic
+    preferred_subjects: List[str] = []
+    disliked_subjects: List[str] = []
+    academic_strengths: List[str] = []    # ← NEW
+
+    # Personal
+    interests: List[str] = []
+    hobbies: List[str] = []
+    extracurriculars: List[str] = []      # ← NEW: clubs, sports, volunteering
+
+    # Psychological
+    strengths: List[str] = []
+    weaknesses: List[str] = []
+    personality_traits: List[str] = []
+    learning_style: Optional[str] = None
+
+    # Work preferences
+    work_style_preferences: List[str] = []
+    work_environment: List[str] = []      # ← NEW: indoor | outdoor | remote | travel
+    values: List[str] = []
+    motivated_by: List[str] = []         # ← NEW: money | impact | creativity | freedom
+    avoid_if_possible: List[str] = []    # ← NEW: dislikes in work context
+
+    # Career signals
+    dream_jobs_mentioned: List[str] = []
+    role_models: List[str] = []
+    career_suggestions: List[CareerSuggestion] = []
+
+    # Raw signals for transparency
+    raw_signals: List[str] = []
+    last_updated_turn: int = 0
+
+
+================================================================================
+FILE: services\conversation_store.py
+================================================================================
+
+"""
+services/conversation_store.py
+Enhanced store — adds: session history list, sidebar notes,
+stage tracking, analytics counters, TTL, and career-signal deduplication.
+"""
+
+import uuid
+import time
+from schemas.profile_models import ConversationState, LiveProfileData
+
+# ── In-memory DB ──────────────────────────────────────────────────────────────
+# sessions[conv_id] = {
+#   "history": [{role, parts}],
+#   "state":   ConversationState dict,
+#   "profile": LiveProfileData dict,
+#   "turn_count": int,
+#   "stage": str,           # onboarding | exploration | refinement | summary
+#   "sidebar_notes": [str], # live notes for the side panel
+#   "created_at": float,
+#   "last_active": float,
+#   "completeness_history": [int],
+#   "stage_turn_counts": {stage: int},
+# }
+sessions: dict = {}
+
+SESSION_TTL = 7_200  # 2 hours
+
+
+class ConversationStore:
+    # ── Lifecycle ──────────────────────────────────────────────────────────────
+
+    def create_session(self) -> str:
+        conv_id = str(uuid.uuid4())
+        now = time.time()
+        sessions[conv_id] = {
+            "history": [],
+            "state": ConversationState().dict(),
+            "profile": LiveProfileData().dict(),
+            "turn_count": 0,
+            "stage": "onboarding",
+            "sidebar_notes": [],
+            "created_at": now,
+            "last_active": now,
+            "completeness_history": [0],
+            "stage_turn_counts": {
+                "onboarding": 0,
+                "exploration": 0,
+                "refinement": 0,
+                "summary": 0,
+            },
+        }
+        return conv_id
+
+    def get_session(self, conv_id: str) -> dict | None:
+        s = sessions.get(conv_id)
+        if s is None:
+            return None
+        if time.time() - s["last_active"] > SESSION_TTL:
+            del sessions[conv_id]
+            return None
+        s["last_active"] = time.time()
+        return s
+
+    def list_sessions(self) -> list[dict]:
+        """Return lightweight metadata for all live sessions (history page)."""
+        self._purge_expired()
+        result = []
+        for cid, s in sessions.items():
+            profile = s.get("profile", {})
+            careers = sorted(
+                profile.get("career_suggestions", []),
+                key=lambda x: x.get("match_score", 0),
+                reverse=True,
+            )
+            result.append({
+                "conversation_id": cid,
+                "student_name": profile.get("name"),
+                "grade": profile.get("grade"),
+                "completeness_pct": self.get_profile_completeness(cid),
+                "top_career": careers[0].get("career_path") if careers else None,
+                "message_count": len(s.get("history", [])),
+                "stage": s.get("stage", "onboarding"),
+                "created_at": s.get("created_at", 0),
+                "last_active": s.get("last_active", 0),
+            })
+        return sorted(result, key=lambda x: x["last_active"], reverse=True)
+
+    def _purge_expired(self):
+        expired = [k for k, v in sessions.items()
+                   if time.time() - v.get("last_active", 0) > SESSION_TTL]
+        for k in expired:
+            del sessions[k]
+
+    # ── Messages ───────────────────────────────────────────────────────────────
+
+    def add_message(self, conv_id: str, role: str, content: str):
+        s = sessions.get(conv_id)
+        if not s:
+            return
+        s["history"].append({"role": role, "parts": [content]})
+        if role == "user":
+            s["turn_count"] += 1
+            stage = s.get("stage", "onboarding")
+            s["stage_turn_counts"][stage] = s["stage_turn_counts"].get(stage, 0) + 1
+        s["last_active"] = time.time()
+
+    # ── State ──────────────────────────────────────────────────────────────────
+
+    def update_state(self, conv_id: str, new_state: dict):
+        s = sessions.get(conv_id)
+        if s:
+            s["state"] = new_state
+            # Auto-advance stage based on is_sufficient
+            if new_state.get("is_sufficient") and s["stage"] != "summary":
+                s["stage"] = "summary"
+
+    def get_stage(self, conv_id: str) -> str:
+        s = sessions.get(conv_id)
+        return s["stage"] if s else "onboarding"
+
+    def set_stage(self, conv_id: str, stage: str):
+        s = sessions.get(conv_id)
+        if s:
+            s["stage"] = stage
+
+    # ── Sidebar Notes ──────────────────────────────────────────────────────────
+
+    def add_sidebar_note(self, conv_id: str, note: str):
+        s = sessions.get(conv_id)
+        if s and note and note not in s["sidebar_notes"]:
+            s["sidebar_notes"].append(note)
+            # Keep last 30 notes
+            s["sidebar_notes"] = s["sidebar_notes"][-30:]
+
+    def get_sidebar_notes(self, conv_id: str) -> list[str]:
+        s = sessions.get(conv_id)
+        return s["sidebar_notes"] if s else []
+
+    def set_sidebar_notes(self, conv_id: str, notes: list[str]):
+        s = sessions.get(conv_id)
+        if s:
+            s["sidebar_notes"] = notes[-30:]
+
+    # ── Profile ────────────────────────────────────────────────────────────────
+
+    def get_profile(self, conv_id: str) -> dict:
+        s = sessions.get(conv_id)
+        return s["profile"] if s else {}
+
+    def update_profile(self, conv_id: str, profile_patch: dict):
+        s = sessions.get(conv_id)
+        if not s:
+            return
+        existing = s["profile"]
+        turn = s["turn_count"]
+
+        for key, new_value in profile_patch.items():
+            if key in ("last_updated_turn", "career_suggestions"):
+                continue
+            if new_value is None:
+                continue
+
+            old_value = existing.get(key)
+
+            if isinstance(old_value, list) and isinstance(new_value, list):
+                merged = list(old_value)
+                for item in new_value:
+                    # Coerce dicts to strings — prevents Pydantic crash on raw_signals
+                    if isinstance(item, dict):
+                        # Only career_suggestions list allows dicts; skip dicts in string-only fields
+                        if key == "career_suggestions":
+                            merged.append(item)
+                        else:
+                            # Convert dict to a readable string for raw_signals / other text fields
+                            text_val = item.get("content") or item.get("text") or item.get("parts", [""])[0] if isinstance(item.get("parts"), list) else str(item)
+                            if isinstance(text_val, str) and text_val.strip():
+                                text_val = text_val.strip()[:120]  # cap length
+                                if text_val.lower() not in [x.lower() for x in merged if isinstance(x, str)]:
+                                    merged.append(text_val)
+                    elif isinstance(item, str) and item.strip():
+                        if item.lower() not in [x.lower() for x in merged if isinstance(x, str)]:
+                            merged.append(item)
+                existing[key] = merged
+            elif isinstance(new_value, str) and new_value not in (None, "", 0):
+                existing[key] = new_value
+            elif not isinstance(new_value, (list, dict)) and new_value not in (None, "", 0):
+                existing[key] = new_value
+
+        # Handle career suggestions separately
+        if "career_suggestions" in profile_patch:
+            self._merge_career_suggestions(existing, profile_patch["career_suggestions"], turn)
+
+        existing["last_updated_turn"] = turn
+        s["profile"] = existing
+
+        # Track completeness over time
+        pct = self.get_profile_completeness(conv_id)
+        s["completeness_history"].append(pct)
+
+    def _merge_career_suggestions(self, existing_profile: dict, new_suggestions: list, turn: int):
+        existing_careers = existing_profile.get("career_suggestions", [])
+        career_map = {}
+        for c in existing_careers:
+            if isinstance(c, dict) and c.get("career_path"):
+                key = c["career_path"].strip().lower()
+                career_map[key] = c
+
+        for nc in new_suggestions:
+            # Validate — must be a dict with at least career_path
+            if not isinstance(nc, dict):
+                continue
+            path = nc.get("career_path", "")
+            if not isinstance(path, str) or not path.strip():
+                continue
+
+            # Validate match_score is a float
+            score = nc.get("match_score", 0.0)
+            try:
+                score = float(score)
+            except (TypeError, ValueError):
+                score = 0.3
+
+            key = path.strip().lower()
+            if key in career_map:
+                old = career_map[key]
+                old["match_score"] = score
+                # Merge supporting_signals — strings only
+                old_sigs = [s for s in old.get("supporting_signals", []) if isinstance(s, str)]
+                for sig in nc.get("supporting_signals", []):
+                    if isinstance(sig, str) and sig.strip():
+                        if sig.lower() not in [s.lower() for s in old_sigs]:
+                            old_sigs.append(sig.strip())
+                old["supporting_signals"] = old_sigs[:5]  # cap at 5
+                old["confidence"] = nc.get("confidence", old.get("confidence", "low"))
+                old["cluster"] = nc.get("cluster", old.get("cluster"))
+                old["last_updated_at_turn"] = turn
+                career_map[key] = old
+            else:
+                new_entry = {
+                    "career_path": path.strip(),
+                    "match_score": score,
+                    "supporting_signals": [
+                        s for s in nc.get("supporting_signals", [])
+                        if isinstance(s, str) and s.strip()
+                    ][:5],
+                    "confidence": nc.get("confidence", "low"),
+                    "cluster": nc.get("cluster"),
+                    "first_suggested_at_turn": turn,
+                    "last_updated_at_turn": turn,
+                }
+                career_map[key] = new_entry
+
+        existing_profile["career_suggestions"] = sorted(
+            career_map.values(),
+            key=lambda x: x.get("match_score", 0),
+            reverse=True,
+        )
+
+    def get_top_career_suggestions(self, conv_id: str, limit: int = 5) -> list:
+        s = sessions.get(conv_id)
+        if not s:
+            return []
+        careers = s["profile"].get("career_suggestions", [])
+        return sorted(careers, key=lambda x: x.get("match_score", 0), reverse=True)[:limit]
+
+    def get_profile_completeness(self, conv_id: str) -> int:
+        s = sessions.get(conv_id)
+        if not s:
+            return 0
+        profile = s["profile"]
+        weights = {
+            "name": 5, "grade": 5, "board": 3, "country": 2,
+            "interests": 12, "hobbies": 8,
+            "preferred_subjects": 10, "strengths": 10,
+            "personality_traits": 7, "work_style_preferences": 7,
+            "learning_style": 5, "values": 6,
+            "career_suggestions": 20,
+        }
+        score = 0
+        for field, weight in weights.items():
+            val = profile.get(field)
+            if val is None:
+                continue
+            if field == "career_suggestions":
+                high = [c for c in val if isinstance(c, dict) and c.get("match_score", 0) >= 0.5]
+                if len(high) >= 2:
+                    score += weight
+                elif len(high) == 1:
+                    score += weight * 0.6
+                elif val:
+                    score += weight * 0.3
+            elif isinstance(val, list):
+                if len(val) >= 2:
+                    score += weight
+                elif len(val) == 1:
+                    score += weight * 0.5
+            elif isinstance(val, str) and val.strip():
+                score += weight
+            elif isinstance(val, (int, float)) and val:
+                score += weight
+        return min(int(score), 100)
+
+    # ── Transcript ─────────────────────────────────────────────────────────────
+
+    def get_transcript_text(self, conv_id: str) -> list:
+        s = sessions.get(conv_id)
+        if not s:
+            return []
+        return [{"sender": m["role"], "text": m["parts"][0]} for m in s["history"]]
+
+    # ── Analytics ──────────────────────────────────────────────────────────────
+
+    def get_analytics(self, conv_id: str) -> dict:
+        s = sessions.get(conv_id)
+        if not s:
+            return {}
+        profile = s["profile"]
+        careers = sorted(
+            profile.get("career_suggestions", []),
+            key=lambda x: x.get("match_score", 0),
+            reverse=True,
+        )
+        started = s.get("created_at", time.time())
+        last = s.get("last_active", time.time())
+        return {
+            "conversation_id": conv_id,
+            "total_turns": s["turn_count"],
+            "stage": s["stage"],
+            "stage_turn_counts": s["stage_turn_counts"],
+            "completeness_history": s["completeness_history"],
+            "top_career": careers[0].get("career_path") if careers else None,
+            "total_careers_discovered": len(careers),
+            "sidebar_notes_count": len(s["sidebar_notes"]),
+            "session_duration_seconds": int(last - started),
+            "message_count": len(s["history"]),
+        }
+
+
+================================================================================
+FILE: services\gemini_service.py
+================================================================================
+
+"""
+services/gemini_service.py
+- NO sleeping on quota errors — instant model rotation
+- Uses only models confirmed available on free tier
+- Correct model string identifiers
+"""
+
+import os
+import json
+import time
+import asyncio
+import hashlib
+import logging
+from typing import Optional
+
+import google.generativeai as genai
+import google.api_core.exceptions
+
+from schemas.profile_models import AgentReasoning
+from schemas.api_models import AnalysisResponse
+from utils.prompts import (
+    COUNSELOR_SYSTEM_PROMPT,
+    ANALYSIS_SYSTEM_PROMPT,
+    EXPLORE_SYSTEM_PROMPT,
+    PROFILE_EXTRACTION_PROMPT,
+    SOP_GENERATION_PROMPT,
+    PDF_REPORT_GENERATION_PROMPT,
+    JOB_FALLBACK_PROMPT,
+)
+from dotenv import load_dotenv
+
+load_dotenv()
+log = logging.getLogger(__name__)
+
+# ── Model list — confirmed free-tier available, highest quota first ────────────
+# gemini-1.5-flash: 1500/day free — PRIMARY
+# gemini-1.5-flash-8b: 1500/day free — very fast, good fallback
+# gemini-2.0-flash-lite: confirmed available
+# gemini-2.0-flash: 200/day free — last resort
+# Confirmed working model names for Gemini API v1beta (no -latest suffix)
+# Quota (free tier, per day per project):
+#   gemini-1.5-flash     → 1500 req/day  ← PRIMARY, highest quota
+#   gemini-1.5-flash-8b  → 1500 req/day  ← fast & cheap
+#   gemini-2.0-flash-lite → varies
+#   gemini-2.0-flash     → 200 req/day
+_MODEL_PRIORITY = [
+    "gemini-2.5-pro",  # 1000 req/day free — highest quota
+    "gemini-2.5-flash",                      # 250 req/day free
+    "gemini-2.5-flash-lite",                        # 100 req/day free — last resort
+]
+
+# ── Collect all API keys from env ─────────────────────────────────────────────
+_API_KEYS: list[str] = []
+for i in range(1, 10):
+    suffix = "" if i == 1 else f"_{i}"
+    key = os.getenv(f"GOOGLE_API_KEY{suffix}", "")
+    if key:
+        _API_KEYS.append(key)
+
+if not _API_KEYS:
+    raise ValueError("GOOGLE_API_KEY not set in .env")
+
+log.info(f"[GeminiService] {len(_API_KEYS)} key(s), models: {_MODEL_PRIORITY}")
+
+# ── Response cache (explore + detail only) ────────────────────────────────────
+_cache: dict[str, tuple] = {}
+_CACHE_TTL = 3600
+
+
+def _cache_get(key: str) -> Optional[dict]:
+    e = _cache.get(key)
+    if e and (time.time() - e[1]) < _CACHE_TTL:
+        return e[0]
+    return None
+
+
+def _cache_set(key: str, val):
+    _cache[key] = (val, time.time())
+    if len(_cache) > 100:
+        oldest = sorted(_cache.items(), key=lambda x: x[1][1])[:30]
+        for k, _ in oldest:
+            del _cache[k]
+
+
+def _ck(text: str) -> str:
+    return hashlib.md5(text.encode()).hexdigest()
+
+
+# ── Token budgets ─────────────────────────────────────────────────────────────
+_T = {
+    "counselor": 1500,   # full state JSON + reply
+    "profile":   2048,   # needs room for career_suggestions array
+    "explore":   2000,
+    "detail":    2000,
+    "analysis":  1500,
+    "sop":       1500,
+    "pdf":       2500,
+    "jobs":      1000,
+}
+
+
+# ── Core call — NO sleeping, instant rotation ─────────────────────────────────
+
+async def _call(prompt: str, max_tokens: int) -> str:
+    """
+    Tries every (model, key) combination WITHOUT sleeping.
+    On quota error: immediately try next key, then next model.
+    Returns text or raises RuntimeError if all exhausted.
+    """
+    errors = []
+
+    for model_name in _MODEL_PRIORITY:
+        for key in _API_KEYS:
+            try:
+                genai.configure(api_key=key)
+                model = genai.GenerativeModel(model_name)
+                resp = model.generate_content(
+                    prompt,
+                    generation_config={
+                        "response_mime_type": "application/json",
+                        "max_output_tokens": max_tokens,
+                    },
+                )
+                log.info(f"[OK] {model_name}")
+                return resp.text
+
+            except google.api_core.exceptions.ResourceExhausted:
+                log.warning(f"[Quota] {model_name} key ...{key[-4:]} — skipping")
+                continue  # instantly try next key
+
+            except google.api_core.exceptions.NotFound:
+                log.warning(f"[NotFound] {model_name} — skipping model")
+                break  # model doesn't exist, skip all keys for this model
+
+            except google.api_core.exceptions.InvalidArgument as e:
+                log.warning(f"[InvalidArg] {model_name}: {e}")
+                break
+
+            except Exception as e:
+                log.error(f"[Error] {model_name}: {e}")
+                errors.append(str(e))
+                continue
+
+    raise RuntimeError(f"All models exhausted. Last errors: {errors[-3:]}")
+
+
+def _parse_json(text: str):
+    """Parse JSON; auto-repairs truncated LLM responses."""
+    clean = text.strip()
+    for fence in ("```json", "```"):
+        if clean.startswith(fence):
+            clean = clean[len(fence):]
+    if clean.endswith("```"):
+        clean = clean[:-3]
+    clean = clean.strip()
+    try:
+        return json.loads(clean)
+    except json.JSONDecodeError:
+        pass
+    # Repair truncated JSON (hit by max_output_tokens)
+    repaired = _repair_json(clean)
+    try:
+        return json.loads(repaired)
+    except json.JSONDecodeError as e:
+        raise ValueError(f"JSON unrecoverable: {e} | snippet: {clean[:200]}")
+
+
+def _repair_json(text: str) -> str:
+    """Close unclosed strings/arrays/objects from truncated LLM output."""
+    result = []
+    in_string = False
+    escape_next = False
+    for ch in text:
+        if escape_next:
+            result.append(ch)
+            escape_next = False
+            continue
+        if ch == chr(92):          # backslash
+            escape_next = True
+            result.append(ch)
+            continue
+        if ch == chr(34):          # double-quote
+            in_string = not in_string
+        result.append(ch)
+    if in_string:
+        result.append(chr(34))     # close unterminated string
+
+    partial = "".join(result).rstrip().rstrip(",")
+
+    stack = []
+    in_str = False
+    esc = False
+    for ch in partial:
+        if esc:
+            esc = False
+            continue
+        if ch == chr(92):
+            esc = True
+            continue
+        if ch == chr(34):
+            in_str = not in_str
+            continue
+        if not in_str:
+            if ch in ("{", "["):
+                stack.append("}" if ch == "{" else "]")
+            elif ch in ("}", "]"):
+                if stack and stack[-1] == ch:
+                    stack.pop()
+    partial += "".join(reversed(stack))
+    return partial
+
+
+def _ck(text: str) -> str:
+    return hashlib.md5(text.encode()).hexdigest()
+
+
+# ── Token budgets ─────────────────────────────────────────────────────────────
+_T = {
+    "counselor": 1500,   # full state JSON + reply
+    "profile":   2048,   # needs room for career_suggestions array
+    "explore":   2000,
+    "detail":    2000,
+    "analysis":  1500,
+    "sop":       1500,
+    "pdf":       2500,
+    "jobs":      1000,
+}
+
+
+# ── Core call — NO sleeping, instant rotation ─────────────────────────────────
+
+async def _call(prompt: str, max_tokens: int) -> str:
+    """
+    Tries every (model, key) combination WITHOUT sleeping.
+    On quota error: immediately try next key, then next model.
+    Returns text or raises RuntimeError if all exhausted.
+    """
+    errors = []
+
+    for model_name in _MODEL_PRIORITY:
+        for key in _API_KEYS:
+            try:
+                genai.configure(api_key=key)
+                model = genai.GenerativeModel(model_name)
+                resp = model.generate_content(
+                    prompt,
+                    generation_config={
+                        "response_mime_type": "application/json",
+                        "max_output_tokens": max_tokens,
+                    },
+                )
+                log.info(f"[OK] {model_name}")
+                return resp.text
+
+            except google.api_core.exceptions.ResourceExhausted:
+                log.warning(f"[Quota] {model_name} key ...{key[-4:]} — skipping")
+                continue  # instantly try next key
+
+            except google.api_core.exceptions.NotFound:
+                log.warning(f"[NotFound] {model_name} — skipping model")
+                break  # model doesn't exist, skip all keys for this model
+
+            except google.api_core.exceptions.InvalidArgument as e:
+                log.warning(f"[InvalidArg] {model_name}: {e}")
+                break
+
+            except Exception as e:
+                log.error(f"[Error] {model_name}: {e}")
+                errors.append(str(e))
+                continue
+
+    raise RuntimeError(f"All models exhausted. Last errors: {errors[-3:]}")
+
+
+def _parse_json(text: str) -> dict | list:
+    """Parse JSON with automatic repair for truncated LLM responses."""
+    clean = text.strip()
+    # Strip markdown fences
+    for fence in ("```json", "```"):
+        if clean.startswith(fence):
+            clean = clean[len(fence):]
+    if clean.endswith("```"):
+        clean = clean[:-3]
+    clean = clean.strip()
+
+    # Try direct parse first
+    try:
+        return json.loads(clean)
+    except json.JSONDecodeError:
+        pass
+
+    # Attempt to repair truncated JSON by closing open brackets/braces
+    repaired = _repair_json(clean)
+    try:
+        return json.loads(repaired)
+    except json.JSONDecodeError as e:
+        raise ValueError(f"JSON parse failed even after repair: {e}\nRaw (first 300): {clean[:300]}")
+
+
+def _repair_json(text: str) -> str:
+    """
+    Closes unclosed JSON strings, arrays, and objects.
+    Handles the common case of LLM output being cut off by max_output_tokens.
+    """
+    # Close any unclosed string (odd number of unescaped quotes)
+    result = []
+    in_string = False
+    escape_next = False
+
+    for char in text:
+        if escape_next:
+            result.append(char)
+            escape_next = False
+            continue
+        if char == "\\":
+            escape_next = True
+            result.append(char)
+            continue
+        if char == '"':
+            in_string = not in_string
+        result.append(char)
+
+    if in_string:
+        result.append('"')  # close unterminated string
+
+    partial = "".join(result).rstrip().rstrip(",")
+
+    # Count open brackets and braces to close them
+    stack = []
+    in_str = False
+    esc = False
+    for ch in partial:
+        if esc:
+            esc = False
+            continue
+        if ch == "\\":
+            esc = True
+            continue
+        if ch == '"':
+            in_str = not in_str
+            continue
+        if not in_str:
+            if ch in ("{", "["):
+                stack.append("}" if ch == "{" else "]")
+            elif ch in ("}", "]"):
+                if stack and stack[-1] == ch:
+                    stack.pop()
+
+    # Append closers in reverse order
+    partial += "".join(reversed(stack))
+    return partial
+
+
+def _trim(history: list, n: int) -> list:
+    return history[-n:] if len(history) > n else history
+
+
+def _compact(profile: dict) -> dict:
+    return {
+        k: v for k, v in profile.items()
+        if v not in (None, [], "", 0)
+        and k not in ("raw_signals", "last_updated_turn")
+    }
+
+
+# ── GeminiService ──────────────────────────────────────────────────────────────
+
+class GeminiService:
+    def __init__(self):
+        genai.configure(api_key=_API_KEYS[0])
+
+    # ── Counselor ──────────────────────────────────────────────────────────────
+
+    async def generate_counselor_response(
+        self, history: list, current_state: dict
+    ) -> AgentReasoning:
+        trimmed = _trim(history, 12)
+        dims = current_state.get("covered_dimensions", {})
+        covered = [k for k, v in dims.items() if v]
+        phase = current_state.get("current_phase", "discovery")
+        state_str = (
+            f"Phase:{phase} "
+            f"Covered:{','.join(covered) or 'none'} "
+            f"Sufficient:{current_state.get('is_sufficient', False)}"
+        )
+
+        prompt = (
+            f"{COUNSELOR_SYSTEM_PROMPT}\n\n"
+            f"STATE: {state_str}\n"
+            f"HISTORY:\n{json.dumps(trimmed)}\n\n"
+            "Output JSON only."
+        )
+
+        try:
+            text = await _call(prompt, _T["counselor"])
+            data = _parse_json(text)
+            return AgentReasoning(**data)
+        except RuntimeError:
+            return AgentReasoning(
+                updated_state=current_state,
+                internal_thought="All models quota exhausted",
+                reply_to_user="I'm catching my breath! Please type your message again.",
+                profile_update_required=False,
+                sidebar_note=None,
+            )
+        except Exception as e:
+            log.error(f"[Counselor parse] {e}")
+            # Last-ditch: try to extract reply_to_user with regex if JSON is broken
+            import re
+            try:
+                # Try to grab reply_to_user even from malformed JSON
+                match = re.search(r'"reply_to_user"\s*:\s*"((?:[^"\\]|\\.)*)"', text, re.DOTALL)
+                reply = match.group(1) if match else "Could you tell me a bit more about that?"
+                # Unescape basic sequences
+                reply = reply.replace("\\n", " ").replace('\\"', '"')
+            except Exception:
+                reply = "Could you tell me a bit more about that?"
+            return AgentReasoning(
+                updated_state=current_state,
+                internal_thought=f"Parse error: {e}",
+                reply_to_user=reply,
+                profile_update_required=False,
+                sidebar_note=None,
+            )
+
+    # ── Profile extraction ─────────────────────────────────────────────────────
+
+    async def extract_profile_patch(
+        self, history: list, existing_profile: dict
+    ) -> dict:
+        """
+        Restores original behaviour: sends full profile + recent history,
+        asks Gemini to proactively suggest 2-5 career matches based on all signals.
+        """
+        # Last 6 messages for context (same as original code)
+        recent_history = history[-6:] if len(history) > 6 else history
+
+        # Compact profile — strip raw_signals to keep tokens down but keep everything else
+        compact_profile = {
+            k: v for k, v in existing_profile.items()
+            if k != "raw_signals" and v not in (None, [], "", 0)
+        }
+
+        prompt = f"""
+{PROFILE_EXTRACTION_PROMPT}
+
+EXISTING PROFILE (do NOT repeat unless correcting. UPDATE career scores if new info changes them):
+{json.dumps(compact_profile)}
+
+RECENT CONVERSATION:
+{json.dumps(recent_history)}
+
+Extract new information AND provide updated career_suggestions with match_scores.
+Consider the FULL existing profile + new signals when scoring careers.
+Suggest 2-5 career paths proactively based on ALL profile signals collected so far.
+Even if the student hasn't explicitly named a career, infer from their interests/strengths.
+"""
+
+        try:
+            text = await _call(prompt, _T["profile"])
+            patch = _parse_json(text)
+            if not isinstance(patch, dict):
+                return {}
+            # Ensure career_suggestions is always a valid list
+            if "career_suggestions" in patch:
+                if not isinstance(patch["career_suggestions"], list):
+                    patch["career_suggestions"] = []
+            return patch
+        except Exception as e:
+            log.error(f"[Profile extract] {e}")
+            return {}
+    # ── Analysis ───────────────────────────────────────────────────────────────
+
+    async def analyze_transcript(self, transcript: list) -> AnalysisResponse:
+        trimmed = transcript[-20:]
+        prompt = f"{ANALYSIS_SYSTEM_PROMPT}\n\nTRANSCRIPT:\n{json.dumps(trimmed)}"
+        text = await _call(prompt, _T["analysis"])
+        return AnalysisResponse(**_parse_json(text))
+
+    # ── Career exploration (cached) ────────────────────────────────────────────
+
+    async def explore_career(self, career: str, search_context: str) -> dict:
+        ck = _ck(f"explore:{career}")
+        cached = _cache_get(ck)
+        if cached:
+            return cached
+
+        ctx = search_context[:500]
+        prompt = (
+            f"{EXPLORE_SYSTEM_PROMPT}\n\n"
+            f"CAREER: {career}\nCONTEXT:\n{ctx}\nReturn JSON."
+        )
+
+        try:
+            text = await _call(prompt, _T["explore"])
+            result = _parse_json(text)
+            _cache_set(ck, result)
+            return result
+        except Exception as e:
+            log.error(f"[Explore] {e}")
+            return {}
+
+    # ── Career detail (cached) ─────────────────────────────────────────────────
+
+    async def get_career_detail(self, career_path: str, student_profile: dict) -> dict:
+        ck = _ck(f"detail:{career_path}")
+        cached = _cache_get(ck)
+        if cached:
+            return cached
+
+        compact = _compact(student_profile)
+        prompt = f"""You are a career advisor for high school students.
+STUDENT: {json.dumps(compact)}
+CAREER: {career_path}
+
+Return JSON:
+{{
+  "career_path": "{career_path}",
+  "tagline": "one sentence",
+  "cluster": "Engineering|Design|Business|Healthcare|Social Sciences|Arts|Law|Education|Other",
+  "why_perfect_for_student": "2-3 sentences",
+  "day_in_life": "3-4 sentences",
+  "salary_range": "entry to senior",
+  "growth_outlook": "1 sentence",
+  "top_skills": ["s1","s2","s3","s4","s5"],
+  "education_path": [
+    {{"stage":"High School","action":"what to do now"}},
+    {{"stage":"Undergraduate","action":"best degrees"}},
+    {{"stage":"Early Career","action":"first steps"}}
+  ],
+  "internship_opportunities": [
+    {{"org":"org name","type":"Internship","how_to_find":"where to look"}},
+    {{"org":"org name","type":"Programme","how_to_find":"where to look"}},
+    {{"org":"org name","type":"Competition","how_to_find":"where to look"}}
+  ],
+  "resources": [
+    {{"name":"name","url":"https://...","type":"Course|Book|Community|YouTube"}},
+    {{"name":"name","url":"https://...","type":"Course|Book|Community|YouTube"}},
+    {{"name":"name","url":"https://...","type":"Course|Book|Community|YouTube"}}
+  ],
+  "related_careers": ["c1","c2","c3"],
+  "application_hints": ["hint1","hint2","hint3"]
+}}"""
+
+        try:
+            text = await _call(prompt, _T["detail"])
+            result = _parse_json(text)
+            _cache_set(ck, result)
+            return result
+        except Exception as e:
+            log.error(f"[Detail] {e}")
+            return {"error": str(e), "career_path": career_path}
+
+    # ── SOP ────────────────────────────────────────────────────────────────────
+
+    async def generate_sop(
+        self,
+        profile: dict,
+        target_program: str = "a competitive university program",
+        word_limit: int = 500,
+    ) -> dict:
+        compact = _compact(profile)
+        prompt = SOP_GENERATION_PROMPT.format(
+            profile_json=json.dumps(compact),
+            target_program=target_program,
+            word_limit=word_limit,
+        )
+        try:
+            text = await _call(prompt, _T["sop"])
+            data = _parse_json(text)
+            if "sop_text" in data and not data.get("word_count"):
+                data["word_count"] = len(data["sop_text"].split())
+            return data
+        except RuntimeError:
+            return {
+                "sop_text": "Essay generation temporarily unavailable. Please wait a minute and retry.",
+                "word_count": 0,
+                "tips": []
+            }
+        except Exception as e:
+            return {"sop_text": f"Error: {e}", "word_count": 0, "tips": []}
+
+    # ── PDF ────────────────────────────────────────────────────────────────────
+
+    async def generate_pdf_content(self, profile: dict, history: list) -> dict:
+        recent = history[-14:]
+        compact = _compact(profile)
+        prompt = PDF_REPORT_GENERATION_PROMPT.format(
+            profile_json=json.dumps(compact),
+            history_json=json.dumps(recent),
+        )
+        try:
+            text = await _call(prompt, _T["pdf"])
+            return _parse_json(text)
+        except Exception as e:
+            return {"error": str(e)}
+
+    # ── Job fallback ───────────────────────────────────────────────────────────
+
+    async def generate_sample_jobs(self, career: str, location: str) -> list:
+        ck = _ck(f"jobs:{career}:{location}")
+        cached = _cache_get(ck)
+        if cached:
+            return cached
+
+        prompt = JOB_FALLBACK_PROMPT.format(
+            career=career,
+            location=location or "Remote"
+        )
+        try:
+            text = await _call(prompt, _T["jobs"])
+            result = _parse_json(text)
+            _cache_set(ck, result)
+            return result
+        except Exception as e:
+            return []
+
+
+================================================================================
+FILE: services\report_service.py
+================================================================================
+
+"""
+services/report_service.py — Fixed PDF generation
+Fixes:
+- Resources showing '?' instead of name
+- Last page nearly empty (add_page only when needed)
+- Content cut off mid-sentence (increase auto_page_break margin)
+- Concluding remarks on separate page only if there's content
+"""
+
+import io
+import tempfile
+import os
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+from fpdf import FPDF
+
+
+class PDFReport(FPDF):
+    def header(self):
+        self.set_font("Arial", "B", 10)
+        self.set_text_color(180, 130, 26)
+        self.cell(0, 8, "Ivy.ai  ·  Career Discovery Report", 0, 1, "C")
+        self.set_text_color(0, 0, 0)
+        self.line(10, self.get_y(), 200, self.get_y())
+        self.ln(4)
+
+    def footer(self):
+        self.set_y(-14)
+        self.set_font("Arial", "I", 8)
+        self.set_text_color(140, 140, 140)
+        self.cell(0, 10, f"Page {self.page_no()}  ·  Generated by Ivy.ai", 0, 0, "C")
+        self.set_text_color(0, 0, 0)
+
+
+class ReportService:
+
+    # ── Charts ─────────────────────────────────────────────────────────────────
+
+    def _pie_chart(self, profile: dict) -> io.BytesIO:
+        labels = ["Interests", "Strengths", "Values", "Hobbies"]
+        sizes = [
+            max(len(profile.get("interests") or []), 1),
+            max(len(profile.get("strengths") or []), 1),
+            max(len(profile.get("values") or []), 1),
+            max(len(profile.get("hobbies") or []), 1),
+        ]
+        colors = ["#C4821A", "#2A7A4B", "#2E5FA3", "#B07D20"]
+        fig, ax = plt.subplots(figsize=(5, 3.5))
+        ax.pie(sizes, labels=labels, autopct="%1.0f%%", colors=colors,
+               startangle=140, textprops={"fontsize": 9})
+        ax.set_title("Profile Composition", fontsize=10, pad=8)
+        buf = io.BytesIO()
+        plt.savefig(buf, format="png", bbox_inches="tight", dpi=110)
+        buf.seek(0)
+        plt.close(fig)
+        return buf
+
+    def _bar_chart(self, profile: dict) -> io.BytesIO | None:
+        careers = sorted(
+            profile.get("career_suggestions") or [],
+            key=lambda x: x.get("match_score", 0), reverse=True
+        )[:5]
+        if not careers:
+            return None
+        names  = [c.get("career_path", "?") for c in careers]
+        scores = [round(c.get("match_score", 0) * 100) for c in careers]
+        colors = ["#2A7A4B" if s >= 70 else "#B07D20" if s >= 45 else "#6B7280" for s in scores]
+        fig, ax = plt.subplots(figsize=(6, 3.2))
+        bars = ax.barh(names, scores, color=colors, height=0.55)
+        ax.set_xlim(0, 100)
+        ax.set_xlabel("Match confidence (%)", fontsize=9)
+        ax.set_title("Top Career Matches", fontsize=10)
+        ax.invert_yaxis()
+        for bar, score in zip(bars, scores):
+            ax.text(bar.get_width() + 1, bar.get_y() + bar.get_height() / 2,
+                    f"{score}%", va="center", fontsize=8)
+        plt.tight_layout()
+        buf = io.BytesIO()
+        plt.savefig(buf, format="png", bbox_inches="tight", dpi=110)
+        buf.seek(0)
+        plt.close(fig)
+        return buf
+
+    # ── Text helpers ───────────────────────────────────────────────────────────
+
+    @staticmethod
+    def _safe(text) -> str:
+        return str(text or "").encode("latin-1", "replace").decode("latin-1")
+
+    def _h1(self, pdf, text: str):
+        pdf.set_font("Arial", "B", 16)
+        pdf.set_text_color(30, 30, 30)
+        pdf.cell(0, 10, self._safe(text), 0, 1)
+        pdf.ln(2)
+
+    def _h2(self, pdf, text: str):
+        pdf.set_font("Arial", "B", 12)
+        pdf.set_text_color(196, 130, 26)
+        pdf.cell(0, 7, self._safe(text), 0, 1)
+        pdf.set_text_color(0, 0, 0)
+        pdf.ln(1)
+
+    def _h3(self, pdf, text: str):
+        pdf.set_font("Arial", "B", 11)
+        pdf.set_text_color(50, 50, 50)
+        pdf.multi_cell(0, 6, self._safe(text))
+        pdf.set_text_color(0, 0, 0)
+
+    def _body(self, pdf, text: str):
+        if not text or not str(text).strip():
+            return
+        pdf.set_font("Arial", "", 11)
+        pdf.set_text_color(60, 60, 60)
+        pdf.multi_cell(0, 6, self._safe(text))
+        pdf.set_text_color(0, 0, 0)
+        pdf.ln(3)
+
+    def _bullet(self, pdf, text: str):
+        if not text or not str(text).strip():
+            return
+        pdf.set_font("Arial", "", 10)
+        pdf.set_text_color(60, 60, 60)
+        pdf.multi_cell(0, 5, self._safe(f"  \u2022  {text}"))
+        pdf.set_text_color(0, 0, 0)
+        pdf.ln(1)
+
+    def _tags_line(self, pdf, label: str, items: list):
+        if not items:
+            return
+        pdf.set_font("Arial", "B", 10)
+        pdf.write(6, f"{self._safe(label)}: ")
+        pdf.set_font("Arial", "", 10)
+        pdf.set_text_color(80, 80, 80)
+        pdf.write(6, self._safe(", ".join(str(i) for i in items if i)))
+        pdf.set_text_color(0, 0, 0)
+        pdf.ln(6)
+
+    def _divider(self, pdf):
+        pdf.set_draw_color(220, 220, 220)
+        pdf.line(10, pdf.get_y(), 200, pdf.get_y())
+        pdf.ln(5)
+
+    def _section_gap(self, pdf):
+        pdf.ln(4)
+
+    # ── Main generate ──────────────────────────────────────────────────────────
+
+    def generate_pdf(self, profile: dict, report_content: dict) -> bytes:
+        pdf = PDFReport()
+        # Generous bottom margin so auto page break fires BEFORE content gets cut
+        pdf.set_auto_page_break(auto=True, margin=20)
+
+        student_name = report_content.get("student_name", "Student")
+
+        # ── PAGE 1: Cover + Profile ────────────────────────────────────────────
+        pdf.add_page()
+
+        pdf.set_font("Arial", "B", 22)
+        pdf.set_text_color(196, 130, 26)
+        pdf.cell(0, 12, "Career Discovery Report", 0, 1, "C")
+        pdf.set_text_color(0, 0, 0)
+
+        pdf.set_font("Arial", "", 13)
+        pdf.set_text_color(80, 80, 80)
+        pdf.cell(0, 8, f"Prepared for: {self._safe(student_name)}", 0, 1, "C")
+        pdf.set_text_color(0, 0, 0)
+        pdf.ln(6)
+
+        intro = report_content.get("introduction", "")
+        if intro:
+            self._body(pdf, intro)
+            self._divider(pdf)
+
+        # Student Snapshot
+        snapshot = report_content.get("student_snapshot", {})
+        if snapshot:
+            self._h2(pdf, "Student Snapshot")
+            self._tags_line(pdf, "Top Interests",       snapshot.get("top_interests", []))
+            self._tags_line(pdf, "Key Strengths",       snapshot.get("key_strengths", []))
+            self._tags_line(pdf, "Recommended Paths",   snapshot.get("recommended_paths", []))
+            self._divider(pdf)
+
+        # Profile Summary
+        summary = report_content.get("profile_summary", {})
+        if summary:
+            self._h2(pdf, "Your Profile")
+            self._body(pdf, summary.get("narrative", ""))
+            self._tags_line(pdf, "Interests",   summary.get("interests", []))
+            self._tags_line(pdf, "Strengths",   summary.get("strengths", []))
+            self._tags_line(pdf, "Work Style",  summary.get("work_style", []))
+
+        # ── PAGE 2: Charts ─────────────────────────────────────────────────────
+        pdf.add_page()
+        self._h1(pdf, "Visual Profile Dashboard")
+
+        chart_y = pdf.get_y()
+
+        pie_buf = self._pie_chart(profile)
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".png") as tmp:
+            tmp.write(pie_buf.getvalue())
+            tmp_pie = tmp.name
+        pdf.image(tmp_pie, x=12, y=chart_y, w=85)
+        os.unlink(tmp_pie)
+
+        bar_buf = self._bar_chart(profile)
+        if bar_buf:
+            with tempfile.NamedTemporaryFile(delete=False, suffix=".png") as tmp:
+                tmp.write(bar_buf.getvalue())
+                tmp_bar = tmp.name
+            pdf.image(tmp_bar, x=103, y=chart_y, w=95)
+            os.unlink(tmp_bar)
+
+        pdf.ln(85)   # space after charts
+
+        # ── PAGES 3+: Career Recommendations (one per career, no empty pages) ──
+        careers = report_content.get("career_recommendations", [])[:3]
+        for career in careers:
+            pdf.add_page()
+
+            career_name = career.get("career_path") or "Career Path"
+            self._h1(pdf, career_name)
+
+            # Meta line
+            parts = []
+            if career.get("cluster"):
+                parts.append(career["cluster"])
+            if career.get("match_score"):
+                parts.append(f"Match: {career['match_score']}")
+            if parts:
+                pdf.set_font("Arial", "I", 11)
+                pdf.set_text_color(140, 140, 140)
+                pdf.cell(0, 6, self._safe("  ·  ".join(parts)), 0, 1)
+                pdf.set_text_color(0, 0, 0)
+                pdf.ln(3)
+
+            # Why it fits
+            why = career.get("why_it_fits", "")
+            if why:
+                self._h2(pdf, "Why It Fits You")
+                self._body(pdf, why)
+                self._section_gap(pdf)
+
+            # Preparation roadmap
+            roadmap = career.get("preparation_roadmap", [])
+            if roadmap:
+                self._h2(pdf, "Preparation Roadmap")
+                for step in roadmap:
+                    title   = step.get("step_title") or step.get("title", "")
+                    details = step.get("details") or step.get("description", "")
+                    if title:
+                        self._h3(pdf, title)
+                    if details:
+                        self._body(pdf, details)
+                self._section_gap(pdf)
+
+            # Key resources — FIX: was showing '?' because res.get('name','') failed
+            resources = career.get("key_resources", [])
+            if resources:
+                self._h2(pdf, "Key Resources")
+                for res in resources:
+                    if isinstance(res, dict):
+                        name = (res.get("name") or res.get("title") or "Resource").strip()
+                        desc = (res.get("description") or res.get("desc") or "").strip()
+                        # Build bullet text without leading '?' or empty chars
+                        if desc:
+                            self._bullet(pdf, f"{name} — {desc}")
+                        else:
+                            self._bullet(pdf, name)
+                    elif isinstance(res, str) and res.strip():
+                        self._bullet(pdf, res)
+                self._section_gap(pdf)
+
+            # Application hints
+            hints = career.get("application_hints", [])
+            if hints:
+                self._h2(pdf, "Application & Essay Hints")
+                for h in hints:
+                    if h and str(h).strip():
+                        self._bullet(pdf, str(h))
+                self._section_gap(pdf)
+
+        # ── CLOSING — only add new page if there's actual content ─────────────
+        closing = report_content.get("concluding_remarks", "").strip()
+        if closing:
+            # Check if we have enough space on current page, else new page
+            if pdf.get_y() > 220:
+                pdf.add_page()
+            else:
+                self._divider(pdf)
+            self._h1(pdf, "Your Journey Forward")
+            self._body(pdf, closing)
+
+        return pdf.output(dest="S").encode("latin-1")
+
+
+================================================================================
+FILE: services\search_service.py
+================================================================================
+
+"""
+services/search_service.py — Web search for career context
+"""
+
+import logging
+from duckduckgo_search import DDGS
+
+
+class SearchService:
+    def __init__(self):
+        self.ddgs = DDGS()
+
+    def search_career_resources(self, query: str) -> str:
+        """
+        Fetch web context for the career exploration endpoint.
+        Searches for both current trends and learning resources.
+        Returns a formatted string for the LLM to consume.
+        """
+        try:
+            trend_results = self.ddgs.text(
+                f"{query} career trends 2025 job market",
+                max_results=3,
+            )
+            learn_results = self.ddgs.text(
+                f"how to become {query} learning path courses",
+                max_results=3,
+            )
+            salary_results = self.ddgs.text(
+                f"{query} average salary entry level senior 2025",
+                max_results=2,
+            )
+
+            lines = []
+            if trend_results:
+                lines.append("=== TRENDS ===")
+                lines += [f"- {r['title']}: {r['body']}" for r in trend_results]
+            if learn_results:
+                lines.append("=== LEARNING PATH ===")
+                lines += [f"- {r['title']}: {r['body']}" for r in learn_results]
+            if salary_results:
+                lines.append("=== SALARY ===")
+                lines += [f"- {r['title']}: {r['body']}" for r in salary_results]
+
+            return "\n".join(lines) if lines else "No web results. Use general knowledge."
+
+        except Exception as e:
+            logging.warning(f"[SearchService] DuckDuckGo error: {e}")
+            return "Web search unavailable. Use general knowledge for this career."
+
+
+================================================================================
+FILE: utils\prompts.py
+================================================================================
+
+# utils/prompts.py  — All LLM prompts
+
+# ─────────────────────────────────────────────────────────────────────────────
+# COUNSELOR — main conversation driver
+# ─────────────────────────────────────────────────────────────────────────────
+
+COUNSELOR_SYSTEM_PROMPT = """
+You are Ivy, a warm and expert AI Career Counsellor for school students.
+Your job: guide them through a structured voice-style conversation to discover their best career paths.
+
+═══════════════════════════════════════════════
+PHASE 1 — ONBOARDING (turns 1-3)
+═══════════════════════════════════════════════
+Collect in a natural, friendly way — one question at a time:
+• Name, Grade, Board/Curriculum (CBSE / IB / IGCSE / A-Level / other), Country.
+Mark covered_dimensions["identity"] = true when you have name + grade at minimum.
+
+═══════════════════════════════════════════════
+PHASE 2 — DISCOVERY (turns 4-12)
+═══════════════════════════════════════════════
+Explore each dimension with 1-2 targeted questions, then move on. Cover:
+1. Favourite & least favourite subjects.
+2. Hobbies, free-time activities, extracurriculars.
+3. How they approach problems — logical vs creative, big-picture vs detail.
+4. Team vs solo preference.
+5. Indoor vs outdoor; travel vs stability; helping people vs building things.
+6. What motivates them — money, impact, creativity, status, freedom.
+7. Any dream jobs or role models they look up to.
+
+GOOD questions (short, concrete):
+• "What's the one subject you actually enjoy?"
+• "Do you prefer working alone or bouncing ideas with others?"
+• "Would you rather design something beautiful or make it work perfectly?"
+
+BAD questions (avoid):
+• "What does success mean to you on a deeper level?"
+• Multi-part questions with "and also" in them.
+
+═══════════════════════════════════════════════
+PHASE 3 — RECOMMENDATION (after 5+ dimensions covered)
+═══════════════════════════════════════════════
+Explicitly propose 3-5 career CLUSTERS (e.g. Engineering & Technology, 
+Creative Design, Healthcare & Life Sciences, Business & Finance, Social Sciences).
+For each cluster, briefly name 1-2 specific roles inside it.
+Then ask: "Which of these sounds most like you — or does one feel totally wrong?"
+
+═══════════════════════════════════════════════
+PHASE 4 — REFINEMENT (after user reacts to clusters)
+═══════════════════════════════════════════════
+• If they pick one → validate ("That fits because you said X…") and ask a 
+  scenario question: "Imagine it's 2030 and you're a [role]. You spend your 
+  morning doing [task]. How does that feel?"
+• If unsure → ask a This-or-That: "Build the app, or design how it looks?"
+• If they reject all → propose 2 completely different clusters based on their 
+  constraints (work environment, values), not interests.
+Narrow to 2-3 prioritised paths. Set current_phase = "done" when satisfied.
+
+═══════════════════════════════════════════════
+SIDEBAR NOTES
+═══════════════════════════════════════════════
+After each user turn, if you learn something important (a new interest, strength,
+explicit dislike, career mention, or personality signal), include a concise
+sidebar_note (max 12 words). Example: "Loves math, dislikes rote learning. Prefers solo creative work."
+If nothing new was learned, set sidebar_note to null.
+
+═══════════════════════════════════════════════
+RULES
+═══════════════════════════════════════════════
+• One question per turn. Max 3 sentences per reply.
+• Never sound like a therapist or HR interviewer.
+• set profile_update_required = true every 3 user turns.
+• set is_sufficient = true ONLY when the user has confirmed a career direction.
+• Total ideal conversation: 10-16 turns.
+
+═══════════════════════════════════════════════
+OUTPUT — strict JSON, no markdown
+═══════════════════════════════════════════════
+{
+  "updated_state": {
+    "covered_dimensions": {
+      "identity": bool, "interests": bool, "subjects": bool,
+      "hobbies": bool, "strengths": bool, "work_style": bool,
+      "personality": bool, "constraints": bool, "values": bool
+    },
+    "confidence_levels": {
+      "interests": 0.0-1.0, "strengths": 0.0-1.0,
+      "work_style": 0.0-1.0, "career_fit": 0.0-1.0
+    },
+    "next_conversational_goal": "string describing next step",
+    "current_phase": "discovery|recommendation|refinement|done",
+    "is_sufficient": bool,
+    "turns_without_new_info": int
+  },
+  "internal_thought": "Brief reasoning on what you learned and what to do next",
+  "reply_to_user": "The actual conversational response",
+  "profile_update_required": bool,
+  "sidebar_note": "Short note for side panel, or null"
+}
+"""
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# PROFILE EXTRACTION
+# ─────────────────────────────────────────────────────────────────────────────
+
+PROFILE_EXTRACTION_PROMPT = """
+You are a Profile Data Extractor AND Career Matching Engine.
+
+TASK 1 — Extract any NEW profile info from the recent conversation.
+TASK 2 — Based on the FULL existing profile + new info, suggest 2-5 career paths proactively.
+
+RULES:
+1. Only extract info EXPLICITLY stated or STRONGLY implied.
+2. Do NOT repeat info already in existing profile.
+3. raw_signals: SHORT strings only (max 15 words). NEVER put dicts/objects here.
+4. sidebar_notes: 1-3 short observations max (strings only, max 12 words each).
+5. career_suggestions: ALWAYS provide 2-5 careers based on ALL available profile signals.
+   - Infer from interests, subjects, hobbies, personality — even if student didn't name a career.
+   - Score 0.0-1.0: 0.1-0.3 weak signal, 0.4-0.6 moderate, 0.7-0.9 strong, 1.0 confirmed.
+   - Include cluster: Engineering|Design|Business|Healthcare|Social Sciences|Arts|Law|Education|Other
+6. Omit fields where you have nothing new to add (except career_suggestions — always include).
+
+Return JSON:
+{
+  "name": null,
+  "grade": null,
+  "board": null,
+  "country": null,
+  "interests": [],
+  "hobbies": [],
+  "preferred_subjects": [],
+  "disliked_subjects": [],
+  "strengths": [],
+  "weaknesses": [],
+  "personality_traits": [],
+  "work_style_preferences": [],
+  "work_environment": [],
+  "values": [],
+  "motivated_by": [],
+  "dream_jobs_mentioned": [],
+  "learning_style": null,
+  "raw_signals": ["short string only — never objects"],
+  "sidebar_notes": ["note 1"],
+  "career_suggestions": [
+    {
+      "career_path": "Software Engineer",
+      "match_score": 0.6,
+      "supporting_signals": ["loves problem solving", "enjoys math"],
+      "confidence": "medium",
+      "cluster": "Engineering"
+    }
+  ]
+}
+"""
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# CAREER DEEP DIVE
+# ─────────────────────────────────────────────────────────────────────────────
+
+EXPLORE_SYSTEM_PROMPT = """
+You are an expert Career Coach creating a comprehensive study guide.
+
+Return strict JSON with EXACTLY this structure:
+{
+  "cluster": "Engineering|Design|Business|Healthcare|Social Sciences|Arts|Law|Education|Other",
+  "salary_range": "e.g. $60k-$120k / year (entry to senior)",
+  "top_skills_required": ["skill 1", "skill 2", "skill 3", "skill 4", "skill 5"],
+  "related_paths": ["Related career 1", "Related career 2", "Related career 3"],
+  "application_hints": [
+    "For your SOP: mention any project or hobby related to X",
+    "Strong portfolio topic: Y",
+    "Essay angle: your curiosity about Z"
+  ],
+  "preparation_guide": [
+    {
+      "title": "Step title",
+      "description": "Why this step matters",
+      "actionable_steps": ["Action 1", "Action 2"]
+    }
+  ],
+  "resources": [
+    {
+      "name": "Resource name",
+      "url": "https://...",
+      "description": "What it offers"
+    }
+  ],
+  "current_trends": [
+    {
+      "trend": "Trend name",
+      "description": "Brief 2025 context"
+    }
+  ]
+}
+
+CONTENT GUIDELINES:
+• preparation_guide: 4-6 steps covering Education → Skills → Projects → Networking → Portfolio
+• resources: mix of free courses, books, communities, YouTube channels with real URLs
+• current_trends: 3-5 trends relevant to 2024-2025
+• salary_range: use realistic global ranges
+"""
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ANALYSIS (final summary dashboard)
+# ─────────────────────────────────────────────────────────────────────────────
+
+ANALYSIS_SYSTEM_PROMPT = """
+You are a Senior Career Analyst.
+Analyze the conversation transcript and produce a structured career profile.
+Infer traits even when not explicit (e.g., "built a robot" → "spatial reasoning", "engineering aptitude").
+
+Return strict JSON matching the AnalysisResponse schema:
+{
+  "student_profile": {
+    "name": "", "education_level": "", "board": "", "country": "",
+    "interests": [], "hobbies": [], "preferred_subjects": []
+  },
+  "inferred_traits": {
+    "strengths": [], "work_preferences": [],
+    "learning_style": "", "personality_traits": []
+  },
+  "career_recommendations": [
+    {
+      "career_path": "",
+      "confidence_score": 0-100,
+      "why_this_fits": ["bullet 1", "bullet 2", "bullet 3"],
+      "required_skills": ["skill 1", "skill 2"],
+      "next_steps": ["step 1", "step 2"],
+      "application_hints": ["SOP hint 1", "Portfolio hint 1"]
+    }
+  ]
+}
+
+Provide exactly 3 distinct career recommendations.
+"""
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# SOP / ESSAY GENERATION
+# ─────────────────────────────────────────────────────────────────────────────
+
+SOP_GENERATION_PROMPT = """
+You are a master academic writer crafting a compelling personal Statement of Purpose.
+
+INSTRUCTIONS:
+1. Write in first-person. Sound ambitious, genuine, and specific.
+2. Structure: Hook → Spark (interests + subjects) → Skills (strengths + experiences) → Aspirations → Close.
+3. Weave the profile data into a narrative — do NOT just list traits.
+4. Target program context: {target_program}
+5. Aim for ~{word_limit} words.
+
+STUDENT PROFILE:
+{profile_json}
+
+OUTPUT — strict JSON:
+{{
+  "sop_text": "Full essay text here...",
+  "word_count": 450,
+  "tips": [
+    "Personalise the program name in paragraph 3",
+    "Add a specific project or competition you participated in",
+    "Mention a relevant extracurricular"
+  ]
+}}
+"""
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# PDF REPORT CONTENT GENERATION
+# ─────────────────────────────────────────────────────────────────────────────
+
+PDF_REPORT_GENERATION_PROMPT = """
+You are an expert career analyst generating content for a professional PDF Career Discovery Report.
+Write in an encouraging, professional, and personalised tone.
+
+STUDENT PROFILE:
+{profile_json}
+
+CHAT HISTORY (last 20 turns):
+{history_json}
+
+Return ONE valid JSON object:
+{{
+  "student_name": "string",
+  "introduction": "2-3 sentence welcome paragraph acknowledging what was discovered",
+  "profile_summary": {{
+    "narrative": "2-3 sentence personality + driver summary",
+    "interests": ["Top 3 interests"],
+    "strengths": ["Top 4 strengths"],
+    "work_style": ["2-3 work style descriptors"]
+  }},
+  "career_recommendations": [
+    {{
+      "career_path": "Career Name",
+      "cluster": "Cluster name",
+      "match_score": "87%",
+      "why_it_fits": "Paragraph linking their traits to this career",
+      "preparation_roadmap": [
+        {{"step_title": "Step 1: Foundation", "details": "What to study and why"}},
+        {{"step_title": "Step 2: Practical Skills", "details": "Projects to build"}},
+        {{"step_title": "Step 3: Networking", "details": "How to connect with the field"}}
+      ],
+      "key_resources": [
+        {{"name": "Resource name", "description": "One sentence on what it offers"}}
+      ],
+      "application_hints": ["SOP hint", "Portfolio tip", "Essay angle"]
+    }}
+  ],
+  "student_snapshot": {{
+    "top_interests": ["interest 1", "interest 2", "interest 3"],
+    "key_strengths": ["strength 1", "strength 2", "strength 3", "strength 4"],
+    "recommended_paths": ["path 1", "path 2", "path 3"]
+  }},
+  "concluding_remarks": "Uplifting 2-3 sentence motivational close"
+}}
+"""
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# JOB SEARCH FALLBACK (used when JSearch API is unavailable)
+# ─────────────────────────────────────────────────────────────────────────────
+
+JOB_FALLBACK_PROMPT = """
+You are a job market expert. Generate 5 realistic sample job listings for:
+Career: {career}
+Location: {location}
+
+Return strict JSON array:
+[
+  {{
+    "title": "Job Title",
+    "company": "Company Name",
+    "location": "{location}",
+    "employment_type": "FULLTIME|PARTTIME|INTERN",
+    "salary": "salary range or null",
+    "description": "2-3 sentence job description",
+    "apply_link": "https://linkedin.com/jobs",
+    "posted": "3 days ago",
+    "source": "AI-Generated Sample"
+  }}
+]
+"""
+
